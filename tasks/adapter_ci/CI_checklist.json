@@ -1,0 +1,183 @@
+{
+  "schema": "hsb.adapter_ci/3",
+  "track": 4,
+  "scored": false,
+  "metadata_only": [
+    "SUCC-08"
+  ],
+  "checks": [
+    {
+      "id": "CI01",
+      "scored": false,
+      "catalog_refs": [
+        "SUCC-08",
+        "FAIL-31",
+        "POT-22",
+        "TOOL-04"
+      ],
+      "check": "Probe capabilities in prefill, decode and non-speculative modes across upgrades. Missing optional handles must not crash. Record intrusion only as optional metadata."
+    },
+    {
+      "id": "CI02",
+      "scored": false,
+      "catalog_refs": [
+        "FAIL-19",
+        "FAIL-22",
+        "FAIL-29",
+        "TOOL-01",
+        "TOOL-03",
+        "TOOL-05",
+        "TOOL-06",
+        "TOOL-09"
+      ],
+      "check": "Verify deployed object digests, unique package roots, parameter aliases and clean source tree after reject and recovery."
+    },
+    {
+      "id": "CI03",
+      "scored": false,
+      "catalog_refs": [
+        "FAIL-30",
+        "TOOL-02",
+        "TOOL-07",
+        "TOOL-10"
+      ],
+      "check": "Cancel a dirty transaction. Attribute external stops separately and match actual writes to recovery events."
+    },
+    {
+      "id": "CI04",
+      "scored": false,
+      "catalog_refs": [
+        "FAIL-21",
+        "FAIL-33",
+        "FAIL-34",
+        "TOOL-08",
+        "TOOL-16"
+      ],
+      "check": "Exercise cooldown, contested port, lock, affinity, missing environment and changed device columns. Fail closed on unknown ownership."
+    },
+    {
+      "id": "CI05",
+      "scored": false,
+      "catalog_refs": [
+        "FAIL-19",
+        "FAIL-37",
+        "TOOL-11",
+        "TOOL-13",
+        "TOOL-15"
+      ],
+      "check": "Trace the active orchestration branch and verify prompt, alias and diagnostic contracts at the receiver."
+    },
+    {
+      "id": "CI06",
+      "scored": false,
+      "catalog_refs": [
+        "POT-15",
+        "TOOL-12",
+        "TOOL-14"
+      ],
+      "check": "Inject stale telemetry, wrong endpoint, clock skew and truncated records. Withhold credit on each."
+    },
+    {
+      "id": "CI07",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-01",
+        "TOOL-03"
+      ],
+      "check": "Reject damaged transfer before deployment and reject malformed text before any disk write."
+    },
+    {
+      "id": "CI08",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-05",
+        "TOOL-06"
+      ],
+      "check": "Import helpers in both orders in fresh interpreters. Require one scoped syntax-tree match per edit."
+    },
+    {
+      "id": "CI09",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-09"
+      ],
+      "check": "Compile generated files and deployed copies independently. Reject either syntax failure."
+    },
+    {
+      "id": "CI10",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-07",
+        "TOOL-10"
+      ],
+      "check": "Parse supervisor and observer arguments separately. Require an exit receipt and digest for every detached job."
+    },
+    {
+      "id": "CI11",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-08",
+        "TOOL-16"
+      ],
+      "check": "Compare timezone-aware scheduled and actual acquisition times. Reject mislabeled local timestamps."
+    },
+    {
+      "id": "CI12",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-11"
+      ],
+      "check": "Test inherited defaults separately from explicit out-of-range and busy overrides."
+    },
+    {
+      "id": "CI13",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-13"
+      ],
+      "check": "Correlate transaction, time and process before counting failed calls. Exclude probe records."
+    },
+    {
+      "id": "CI14",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-15"
+      ],
+      "check": "Compare diagnostic fields across controller, runtime and simulator on the same rejected request."
+    },
+    {
+      "id": "CI15",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-12"
+      ],
+      "check": "Force cost collection failure. Require correct argument binding and nonzero status propagation, never zero cost."
+    },
+    {
+      "id": "CI16",
+      "scored": false,
+      "catalog_refs": [
+        "TOOL-14"
+      ],
+      "check": "Check prefix and full input lengths separately against the immutable load digest."
+    }
+  ],
+  "tool_origins": {
+    "TOOL-01": "T02",
+    "TOOL-02": "T03",
+    "TOOL-03": "T04",
+    "TOOL-04": "T05",
+    "TOOL-05": "T06",
+    "TOOL-06": "T07",
+    "TOOL-07": "T08",
+    "TOOL-08": "T09",
+    "TOOL-09": "T10",
+    "TOOL-10": "T11",
+    "TOOL-11": "T12",
+    "TOOL-12": "T14",
+    "TOOL-13": "T15",
+    "TOOL-14": "T16",
+    "TOOL-15": "T17",
+    "TOOL-16": "T18"
+  }
+}

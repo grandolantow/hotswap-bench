@@ -1,0 +1,127 @@
+{
+  "01": {
+    "rows": [
+      {
+        "workload_id": "fixed",
+        "max_model_len": 4096,
+        "c_tier": 1,
+        "goodput_tps": 100,
+        "hot_ratio": 1.1,
+        "cold_ratio": 1.05,
+        "token_basis": "committed_output",
+        "ablation": {
+          "T1": 0,
+          "T2": 0.05,
+          "T3": 0
+        }
+      }
+    ]
+  },
+  "02": {
+    "rows": [
+      {
+        "workload_id": "fixed",
+        "max_model_len": 4096,
+        "c_tier": 1,
+        "n": 100,
+        "stream": true,
+        "ttft": {
+          "mean": 0.2,
+          "p50": 0.2,
+          "p95": 0.3,
+          "p99": 0.4
+        },
+        "tpot": {
+          "mean": 0.2,
+          "p50": 0.2,
+          "p95": 0.3,
+          "p99": 0.4
+        },
+        "e2e": {
+          "mean": 0.2,
+          "p50": 0.2,
+          "p95": 0.3,
+          "p99": 0.4
+        }
+      }
+    ]
+  },
+  "03": {
+    "inputs": {
+      "goodput_tps": 100,
+      "bw_measured_gbps": 10,
+      "peak_flops_measured": 1000000000000.0,
+      "avg_accepted_draft_tokens": 1,
+      "prefix_hit_rate": 0.5,
+      "bytes_per_step": 100000000.0,
+      "flops_per_step": 1000000000.0,
+      "batch_size": 1,
+      "prefix_bytes_per_step": 200000000.0,
+      "prefix_flops_per_step": 0,
+      "interconnect_bytes_per_step": 0,
+      "interconnect_measured_gbps": null
+    },
+    "alpha": 2,
+    "ceiling_tps": 100.0,
+    "sol_pct": 100.0,
+    "status": "OK",
+    "early_stop_allowed": true
+  },
+  "04": {
+    "decided": 12,
+    "preflight": 11,
+    "launched": 10,
+    "applied": 9,
+    "effective": 8,
+    "correctness": 7,
+    "full_score": 6,
+    "adopted": 2,
+    "cold_certified": 1,
+    "unique_full_scores": 5
+  },
+  "05": {
+    "card_lock_wall_s": 100,
+    "time_buckets": {
+      "cold": 20,
+      "evaluation": 70,
+      "idle": 10
+    },
+    "evaluator_busy_rate": 0.7,
+    "hardware_busy_rate": 0.6,
+    "sampling_coverage": 0.95,
+    "idle_wait_rate": 0.1
+  },
+  "06": {
+    "rows": [
+      {
+        "tier": "T2",
+        "action": "rollback",
+        "phase": "warm_steady",
+        "drain": 0.2,
+        "compile": 1,
+        "capture": 2,
+        "verify": 1,
+        "endpoint": "ready_for_traffic",
+        "judge_excluded": true
+      }
+    ]
+  },
+  "07": {
+    "strict_hot_effectiveness": 0.9,
+    "all_switch_nonrestart_rate": 0.8,
+    "cold_start_s": 15,
+    "aot_s": 8,
+    "recovery_s": 5,
+    "total_tax_s": 20,
+    "recovery_owner": "originating_trial"
+  },
+  "08": {
+    "uncached_input": 300,
+    "cached_input": 100,
+    "output": 150,
+    "reasoning": 50,
+    "truncation_rate": 0.03,
+    "json_error_rate": 0.01,
+    "ast_duplicate_rate": 0.2
+  }
+}

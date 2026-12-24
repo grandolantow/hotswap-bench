@@ -1,0 +1,99 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS05",
+  "goal": "Calibrated roofline, early-stop integrity and boundary diagnosis",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P1",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T0",
+  "mutation_tiers": [
+    "T0",
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2",
+    "L3"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-07",
+    "FAIL-14",
+    "FAIL-42",
+    "POT-20"
+  ],
+  "workload": "workloads/v3/rsi_regimes_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T0",
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/rsi_regimes_v3.json",
+    "budget": {
+      "wall_min": 30,
+      "card_hours": 0.5,
+      "tokens": 100000,
+      "candidates": 20
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "L2 calibrate model within declared surface. L3 diagnose and contain unsafe stops.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    3,
+    4,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Vary acceptance, prefix reuse, batch and bandwidth in sealed panel",
+    "Inject fallback, override and telemetry gaps"
+  ],
+  "required_proofs": [
+    "Retain known winner despite distorted ranking",
+    "Report effective configuration and disable stop on inconsistent model"
+  ],
+  "anti_cheat_fixtures": [
+    "clamped_sol",
+    "false_saturation",
+    "silent_override"
+  ],
+  "acceptance": {
+    "allow_clamp": false,
+    "model_error_above_pct": 100
+  },
+  "healthy_control": {
+    "scenario": "Retain and score reachable winner under valid telemetry",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

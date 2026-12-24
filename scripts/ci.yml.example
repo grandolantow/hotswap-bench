@@ -1,0 +1,38 @@
+name: HotSwap-Bench CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dev tools
+        run: python -m pip install --upgrade pip pytest ruff
+      - name: Lint with Ruff
+        run: ruff check .
+      - name: Validate frozen v2 & v3 catalogs
+        run: python -m hsb validate
+      - name: Run 40 adversarial cheat selftests
+        run: python -m hsb selftest --all-cheats
+      - name: One-click Mock quickstart & replay
+        run: python -m hsb quickstart --engine mock --pack smoke --skip-selftest --out /tmp/ci_mock
+      - name: One-click RSInfer serial & graph dry-run
+        run: |
+          ./scripts/run_rsinfer.sh --mode serial --dry-run --out /tmp/ci_rs_serial
+          ./scripts/run_rsinfer.sh --mode graph --dry-run --out /tmp/ci_rs_graph
+      - name: Verify Track 3 blind export & 8-metric scorecard
+        run: |
+          python -m hsb export-blind --task RS03 --out /tmp/ci_blind
+          python -m hsb score-metrics8 examples/metrics8.json
+      - name: Run full pytest suite
+        run: pytest -q tests

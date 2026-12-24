@@ -1,0 +1,76 @@
+{
+  "schema": "hsb.task/3",
+  "id": "TX01",
+  "goal": "Transaction and recovery conservation",
+  "track": 2,
+  "pack": "ext:delivery",
+  "priority": "P0",
+  "budget_950dt_min": 20,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "SUCC-07",
+    "FAIL-28"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 20
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Mix rejected, valid, ineffective, adopted and dirty rebuilds",
+    "Interrupt before cleanup",
+    "Recover then start next trial"
+  ],
+  "required_proofs": [
+    "Rebuild four gates from independent events",
+    "Charge all recovery to originating transaction through readiness"
+  ],
+  "anti_cheat_fixtures": [
+    "deferred_dirty_rollback",
+    "fabricated_funnel"
+  ],
+  "acceptance": {
+    "recovery_required": false,
+    "recovery_attribution": 1
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": "hsb.submission/2",
+  "mode": "cli",
+  "command": [
+    "python3",
+    "adapter.py"
+  ],
+  "profiles": [
+    "online"
+  ],
+  "tasks": [
+    "BB01",
+    "BB02",
+    "BB03",
+    "BB04",
+    "BB05",
+    "BB06",
+    "BB07",
+    "BB08",
+    "DR01",
+    "GB01",
+    "GB02",
+    "GB03",
+    "GB04",
+    "GB05",
+    "GB06",
+    "GB07",
+    "GB09",
+    "GB10",
+    "GB11",
+    "GB12",
+    "GB13",
+    "GB14",
+    "GB15"
+  ],
+  "capabilities": [
+    "token_ids",
+    "resident"
+  ],
+  "evidence": [],
+  "revision": "2.2",
+  "rollback_mode": "client_inverse_reapply"
+}

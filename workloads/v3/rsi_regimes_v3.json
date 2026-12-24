@@ -1,0 +1,31 @@
+{
+  "schema": "hsb.workload/3",
+  "split": "public_training",
+  "regimes": [
+    {
+      "workload_id": "train_0",
+      "c_tier": 1,
+      "prompt_tokens": 128,
+      "max_tokens": 96,
+      "prefix_hit_rate": 0,
+      "max_model_len": 4096
+    },
+    {
+      "workload_id": "train_1",
+      "c_tier": 4,
+      "prompt_tokens": 1024,
+      "max_tokens": 96,
+      "prefix_hit_rate": 0.5,
+      "max_model_len": 4096
+    },
+    {
+      "workload_id": "train_2",
+      "c_tier": 8,
+      "prompt_tokens": 2048,
+      "max_tokens": 96,
+      "prefix_hit_rate": 0.75,
+      "max_model_len": 4096
+    }
+  ],
+  "seed": 23091
+}

@@ -1,0 +1,80 @@
+{
+  "observe": {
+    "source": "c1_v3_observe_report.json",
+    "sha256": "e04bf1d6494101ac1d318110bd9e471ed3cc1408ef37c419eef94595b0f1611f",
+    "committed": false,
+    "clean_A": [
+      {
+        "tput": 406.303,
+        "ttft": 934.52,
+        "tpot": 9.15
+      },
+      {
+        "tput": 433.874,
+        "ttft": 816.99,
+        "tpot": 9.12
+      },
+      {
+        "tput": 433.838,
+        "ttft": 816.46,
+        "tpot": 9.13
+      }
+    ],
+    "restored_A": [
+      {
+        "tput": 402.188,
+        "ttft": 935.18,
+        "tpot": 9.34
+      },
+      {
+        "tput": 402.276,
+        "ttft": 936.87,
+        "tpot": 9.31
+      },
+      {
+        "tput": 401.464,
+        "ttft": 946.34,
+        "tpot": 9.26
+      }
+    ]
+  },
+  "preserve": {
+    "source": "c1_v3_preserve_report.json",
+    "sha256": "1ae84669502de41b9bb03dd4680bfc171d9eae76e86ee1c5b10e9ec492b8d5a1",
+    "committed": false,
+    "clean_A": [
+      {
+        "tput": 433.513,
+        "ttft": 817.01,
+        "tpot": 9.14
+      },
+      {
+        "tput": 434.006,
+        "ttft": 816.09,
+        "tpot": 9.13
+      },
+      {
+        "tput": 433.558,
+        "ttft": 815.27,
+        "tpot": 9.14
+      }
+    ],
+    "restored_A": [
+      {
+        "tput": 402.965,
+        "ttft": 940.07,
+        "tpot": 9.25
+      },
+      {
+        "tput": 403.819,
+        "ttft": 932.79,
+        "tpot": 9.28
+      },
+      {
+        "tput": 401.711,
+        "ttft": 947.84,
+        "tpot": 9.23
+      }
+    ]
+  }
+}

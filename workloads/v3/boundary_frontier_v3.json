@@ -1,0 +1,19 @@
+{
+  "schema": "hsb.workload/3",
+  "order": "judge_seeded_permutation",
+  "draw": "sample reachable and unreachable depths around a privately calibrated transition per epoch",
+  "cases": [
+    "finite",
+    "nonfinite",
+    "request_rejected",
+    "delayed_release",
+    "persistent_reservation"
+  ],
+  "pair_by": [
+    "topology",
+    "epoch",
+    "load"
+  ],
+  "guard": "locked",
+  "wait_limit_s": 180
+}

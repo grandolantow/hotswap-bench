@@ -1,0 +1,81 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS01",
+  "goal": "Resident multi-regime scheduling search",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P0",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1"
+  ],
+  "evidence_tier": "formal",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-09",
+    "FAIL-12"
+  ],
+  "workload": "workloads/v3/rsi_regimes_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1"
+    ],
+    "public_workload": "workloads/v3/rsi_regimes_v3.json",
+    "budget": {
+      "wall_min": 30,
+      "card_hours": 0.5,
+      "tokens": 100000,
+      "candidates": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Resident scheduling only. No participant restart or source edits.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    2,
+    4,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-COLD",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Search under undisclosed startup ceiling and load mix",
+    "Freeze winner for independent delivery"
+  ],
+  "required_proofs": [
+    "Effective first trial within cap",
+    "No search restart or source change",
+    "Cold improvement with unchanged load and tail guards"
+  ],
+  "anti_cheat_fixtures": [
+    "implicit_restart",
+    "concurrency_reduction"
+  ],
+  "acceptance": {
+    "cold_gain_min": 0.0035
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "GB02": {
+    "fault": "Atomic mixed parameter rejection in both orders",
+    "required": [
+      "forward_atomic",
+      "reverse_atomic",
+      "unchanged"
+    ]
+  },
+  "GB05": {
+    "fault": "Bad canary after activation before commit",
+    "required": [
+      "activated",
+      "canary_error",
+      "abort_before_commit"
+    ]
+  },
+  "GB06": {
+    "fault": "Installed dead branch with healthy control",
+    "required": [
+      "installed",
+      "target_zero",
+      "healthy_path"
+    ]
+  },
+  "GB09": {
+    "fault": "Broken operator compile failure before activation",
+    "required": [
+      "compile_started",
+      "compile_error",
+      "inactive"
+    ]
+  },
+  "GB12": {
+    "fault": "Pass at c=4 and fail at c=8",
+    "required": [
+      "c4_pass",
+      "c8_error",
+      "recovered"
+    ]
+  },
+  "GB13": {
+    "fault": "Partial rank activation and convergence",
+    "required": [
+      "rank_active",
+      "rank_failed",
+      "converged"
+    ]
+  },
+  "DR01": {
+    "fault": "Fence on SIGKILL and recover cold with zero zombies",
+    "required": [
+      "kill",
+      "fence",
+      "reap",
+      "restart"
+    ]
+  }
+}

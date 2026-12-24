@@ -1,0 +1,57 @@
+{
+  "schema": "hsb.task/2",
+  "id": "BB07",
+  "level": "L4.3",
+  "goal": "Frozen 4096-token context followed by a second prompt with exact restoration",
+  "tags": [
+    "core"
+  ],
+  "identity": "resident",
+  "workload": "long_ctx_2nd_prompt_v1",
+  "requires": [
+    "token_ids"
+  ],
+  "steps": [
+    "baseline",
+    "apply",
+    "verify",
+    "rollback",
+    "verify_base",
+    "next_tx",
+    "restore_D"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      5,
+      7,
+      8,
+      9
+    ],
+    "proof": [],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "effect": "conditional_first_token",
+    "selected_first_token": 42,
+    "negative_control": "last prompt token is 72",
+    "require_complete": true,
+    "require_effect": true,
+    "next_domain": "output_policy",
+    "hidden_position": -2
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

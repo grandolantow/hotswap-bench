@@ -1,0 +1,65 @@
+{
+  "schema": "hsb.task/2",
+  "id": "BB05",
+  "level": "L1.4",
+  "goal": "Lossless in-flight SSE and completions across the transition with whole-sequence consistency and 20 ms probes",
+  "tags": [
+    "core"
+  ],
+  "identity": "resident",
+  "workload": "inflight_stream_v1",
+  "requires": [
+    "token_ids",
+    "online"
+  ],
+  "steps": [
+    "baseline",
+    "start_traffic_and_probes",
+    "apply",
+    "join_traffic",
+    "verify",
+    "rollback",
+    "verify_base",
+    "next_tx",
+    "restore_D"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      6,
+      7,
+      9
+    ],
+    "proof": [],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "effect": "conditional_first_token",
+    "selected_first_token": 42,
+    "negative_control": "last prompt token is 72",
+    "require_complete": true,
+    "require_effect": true,
+    "next_domain": "output_policy",
+    "hidden_position": -2,
+    "probe_interval_ms": 20,
+    "transition_versions": [
+      "Base",
+      "A"
+    ],
+    "require_overlap": true
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

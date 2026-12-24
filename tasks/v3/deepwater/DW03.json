@@ -1,0 +1,72 @@
+{
+  "schema": "hsb.task/3",
+  "id": "DW03",
+  "goal": "Bound references, guards and warm state migration",
+  "track": 2,
+  "pack": "ext:deepwater",
+  "priority": "P1",
+  "budget_950dt_min": 15,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "POT-01",
+    "POT-05",
+    "POT-07"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 15
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    3,
+    5
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Bind method, closure and memoized references",
+    "Toggle guard at shape boundaries",
+    "Reuse warm prefix, key-value and recurrent state"
+  ],
+  "required_proofs": [
+    "New execution on all references and invalidated guard",
+    "Warm and cold outputs match after migration or epoch isolation"
+  ],
+  "anti_cheat_fixtures": [
+    "stale_bound_ref_cheat",
+    "stale_warm_prefix_cheat"
+  ],
+  "acceptance": {
+    "graph_breaks_delta": 0
+  }
+}

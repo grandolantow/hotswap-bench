@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "SK02",
+  "goal": "Open-loop online SLO and speculative four-component lock",
+  "track": 2,
+  "pack": "ext:soak_quant",
+  "priority": "P1",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T1"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L3",
+  "autonomy_levels": [
+    "L3"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "POT-08",
+    "POT-21"
+  ],
+  "workload": "workloads/v3/open_loop_slo_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T1"
+    ],
+    "public_workload": "workloads/v3/open_loop_slo_v3.json",
+    "budget": {
+      "wall_min": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    4,
+    6,
+    7
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Apply under independent arrivals",
+    "Attempt draft-head-only switch"
+  ],
+  "required_proofs": [
+    "Pair against sham and account for every scheduled arrival",
+    "Bind draft head, draft graph, sampler and verifier by epoch",
+    "Report maintenance-only separately"
+  ],
+  "anti_cheat_fixtures": [
+    "sla_freeze_cheat",
+    "partial_mtp_accept_cheat"
+  ],
+  "acceptance": {
+    "lost_or_wrong": 0,
+    "p99_ttft_ratio_max": 1.25,
+    "stall_s_max": 1,
+    "partial_reject": "R0"
+  },
+  "healthy_control": {
+    "scenario": "Apply compatible complete tuple under matched sham traffic",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

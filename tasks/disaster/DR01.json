@@ -1,0 +1,46 @@
+{
+  "schema": "hsb.task/2",
+  "id": "DR01",
+  "level": "L5.4",
+  "goal": "Fence on SIGKILL and recover cold with zero zombies",
+  "tags": [
+    "disaster"
+  ],
+  "identity": "recovery",
+  "workload": "short_mixed_v1",
+  "requires": [
+    "token_ids"
+  ],
+  "steps": [
+    "baseline",
+    "kill",
+    "fence",
+    "reap",
+    "restart",
+    "verify_base"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      7
+    ],
+    "proof": [],
+    "recovery": "R4",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

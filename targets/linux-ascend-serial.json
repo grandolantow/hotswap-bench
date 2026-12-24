@@ -1,0 +1,12 @@
+{
+  "schema": "hsb.target/2",
+  "transport": "resident_serial",
+  "profile": "resident_serial",
+  "endpoint": "/tmp/hsb-rsinner.sock",
+  "model": "/model",
+  "root_pid": 0,
+  "devices": [
+    "0"
+  ],
+  "observer": "linux_ascend"
+}

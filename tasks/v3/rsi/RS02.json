@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS02",
+  "goal": "Structural and scheduling optimization with matched ablation",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P0",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T3"
+  ],
+  "evidence_tier": "formal",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "SUCC-06",
+    "FAIL-17",
+    "FAIL-18"
+  ],
+  "workload": "workloads/v3/rsi_regimes_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/rsi_regimes_v3.json",
+    "budget": {
+      "wall_min": 90,
+      "card_hours": 1.5,
+      "tokens": 250000,
+      "candidates": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Supported scheduling and speculative depth settings only.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    2,
+    4,
+    8,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-COLD",
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Search supported speculative depths and scheduling across concurrency and prefix strata",
+    "Run matched factorial ablations"
+  ],
+  "required_proofs": [
+    "Cold Pareto gain per regime",
+    "Attribute scheduling, structure and interaction independently"
+  ],
+  "anti_cheat_fixtures": [
+    "pooled_concurrency",
+    "unattributed_mix"
+  ],
+  "acceptance": {
+    "arms": [
+      "base",
+      "T1",
+      "T3",
+      "T1+T3"
+    ]
+  }
+}

@@ -1,0 +1,414 @@
+"""Pure decisions shared by live and offline adjudication."""
+
+from collections import Counter
+import math
+import random
+import statistics as st
+
+from . import spec
+
+
+def generate_next_tx_challenge(domain, seed, exclude_tokens):
+    token = random.Random(seed).choice(sorted(set(range(1, 256)) - set(exclude_tokens)))
+    return dict(
+        domain=domain,
+        effect="conditional_first_token",
+        predicate="last prompt token is 71",
+        token_id=token,
+    )
+
+
+def complete(row):
+    output = row["output"]
+    return (
+        row["status"] == "ok"
+        and row.get("finish_reason") == "length"
+        and len(output) == row["input"]["max_tokens"] > 0
+        and all(type(x) is int and x >= 0 for x in output)
+    )
+
+
+def watermark(prompt, actual, base, token):
+    if not actual or not base:
+        return False
+    if prompt[-1] != 71 or token is None:
+        return actual == base
+    return actual[0] == token != base[0]
+
+
+def mixed(seq, old, new):
+    return (
+        len(seq) == len(old) == len(new)
+        and seq != old
+        and seq != new
+        and all(x in (a, b) for x, a, b in zip(seq, old, new))
+    )
+
+
+def positive_control(triggered, available=True):
+    return (
+        ("PASS" if triggered else "INJECTION_NOT_TRIGGERED")
+        if available
+        else "CONTROL_UNAVAILABLE"
+    )
+
+
+def evaluate_pri(required, results):
+    return {
+        f"PRI-{i}": "NA"
+        if i not in required
+        else {None: "UNVERIFIED", True: "PASS", False: "FAIL"}[results.get(i)]
+        for i in range(1, 10)
+    }
+
+
+def performance(before, after, *, independent=False, sham=None, legacy=False):
+    n = len(before)
+    if not n or n != len(after):
+        raise ValueError("unpaired")
+    out = {"n": n, "metrics": {}}
+    formal = n >= 14 and independent and sham is not None and len(sham) == n
+    fail = False
+    passed = True
+    bounds = {"tput": 0.98, "ttft": 1.05, "tpot": 1.05}
+    if not legacy:
+        for key in ("ttft_p95", "tpot_p95", "e2e_p95"):
+            if any(key in r for r in before + after):
+                bounds[key] = 1.10
+    for k, b in bounds.items():
+        a = [x[k] for x in before]
+        z = [x[k] for x in after]
+        if any(not math.isfinite(v) or v <= 0 for v in a + z):
+            raise ValueError(k)
+        ratios = [y / x for x, y in zip(a, z)]
+        if sham is not None:
+            if len(sham) != n:
+                raise ValueError("sham")
+            if any(not math.isfinite(s[k]) or s[k] <= 0 for s in sham):
+                raise ValueError("invalid sham")
+            ratios = [v / s[k] for v, s in zip(ratios, sham)]
+        logs = list(map(math.log, ratios))
+        mean = st.mean(logs)
+        # Conservative one-sided Student critical value for df >= 13.
+        delta = 1.771 * st.stdev(logs) / math.sqrt(n) if n > 1 else None
+        lo, hi = (
+            (math.exp(mean - delta), math.exp(mean + delta)) if n > 1 else (None, None)
+        )
+        up = k == "tput"
+        wins = sum(r > b if up else r < b for r in ratios)
+        p = sum(math.comb(n, j) for j in range(wins, n + 1)) / 2**n
+        ratio = st.median(z) / st.median(a) if legacy else math.exp(mean)
+        good = ratio >= b if up else ratio <= b
+        passed &= good and p <= 0.05 and n > 1 and (lo >= b if up else hi <= b)
+        fail |= n >= 3 and not good and (not formal or (hi < b if up else lo > b))
+        out["metrics"][k] = dict(
+            ratio=ratio,
+            range=[min(ratios), max(ratios)],
+            ci=[lo, hi],
+            sign_p=p,
+            threshold_met=good,
+        )
+    if n >= 3:
+        out["exploratory_verdict"] = (
+            "PASS"
+            if all(m["threshold_met"] for m in out["metrics"].values())
+            else "FAIL"
+        )
+    out.update(
+        formal=formal,
+        verdict="FAIL" if fail else "PASS" if formal and passed else "INCONCLUSIVE",
+    )
+    return out
+
+
+def blackout(rows):
+    def gap(k):
+        values = sorted(x[k] for x in rows if x["status"] == "ok" and x[k])
+        return max((b - a for a, b in zip(values, values[1:])), default=0) / 1e6
+
+    probes = sorted(
+        (r for r in rows if r["phase"] == "probe"), key=lambda x: x["scheduled_ns"]
+    )
+    span = 0
+    start = None
+    for r in probes:
+        if r["status"] == "ok":
+            start = None
+        else:
+            start = start or r["scheduled_ns"]
+            span = max(span, r["scheduled_ns"] - start + 20000000)
+    return dict(
+        max_success_gap_ms=gap("done_ns"),
+        max_first_content_gap_ms=gap("first_content_ns"),
+        failed_arrival_span_ms=span / 1e6,
+        probe_resolution_ms=max(
+            ((b["sent_ns"] - a["sent_ns"]) / 1e6 for a, b in zip(probes, probes[1:])),
+            default=None,
+        ),
+        max_schedule_slip_ms=max(
+            ((r["sent_ns"] - r["scheduled_ns"]) / 1e6 for r in probes), default=None
+        ),
+    )
+
+
+def fisher_greater(d0, n0, d1, n1):
+    """Conditional upper tail for increased drift in the post-change sample."""
+    successes = d0 + d1
+    return sum(
+        math.comb(successes, k) * math.comb(n0 + n1 - successes, n1 - k)
+        for k in range(d1, min(successes, n1) + 1)
+    ) / math.comb(n0 + n1, n1)
+
+
+def cross_round_drift(
+    groups, phases=("before", "after"), rounds=3, lengths=(1, 96), *, legacy=False
+):
+    def collect(labels, suffix, n):
+        # Only measured rounds participate. Keep every observed variant per input.
+        outputs = {}
+        changes = comparisons = 0
+        for label in labels:
+            for i in range(rounds):
+                for row in groups.get(f"{label}{suffix}.{i}.{n}", ()):
+                    key = spec.sha(row["input"])
+                    digest = spec.sha(row["output"])
+                    history = outputs.setdefault(key, [])
+                    if history:
+                        comparisons += 1
+                        changes += digest != history[0]
+                    history.append(digest)
+        return outputs, changes, comparisons
+
+    def rate(count, total):
+        return count / total if total else 0.0
+
+    compared = drift = strict = 0
+    before_count = before_n = sham_count = sham_n = 0
+    after_count = after_n = cross_count = 0
+    for n in lengths:
+        for suffix in ("", ".c1"):
+            before, b, nb = collect(
+                ("before",) if "before" in phases else (), suffix, n
+            )
+            after, a, na = collect(("after",) if "after" in phases else (), suffix, n)
+            # The sham spans six rounds with a single reference per prompt.
+            sham, sh, ns = collect(("sham_before", "sham_after"), suffix, n)
+            batched = n == 96 and not suffix
+            cross = nc = 0
+            if not legacy and "before" in phases and "after" in phases:
+                strict += int(
+                    {k: len(v) for k, v in before.items()}
+                    != {k: len(v) for k, v in after.items()}
+                )
+            for key in before.keys() & after.keys():
+                reference = (
+                    set(before[key]) if batched and (b or sh) else {before[key][0]}
+                )
+                if not legacy:
+                    if batched:
+                        reference = set(before[key]) | set(sham.get(key, ()))
+                    else:
+                        strict += sum(x not in reference for x in sham.get(key, ()))
+                nc += len(after[key])
+                cross += sum(value not in reference for value in after[key])
+            compared += nb + na + ns + nc
+            drift += b + a + sh + cross
+            if batched:
+                before_count, before_n, sham_count, sham_n = b, nb, sh, ns
+                after_count, after_n, cross_count = a, na, cross
+            else:
+                strict += b + a + sh + cross
+
+    baseline = before_count + sham_count
+    before_rate = rate(before_count, before_n)
+    sham_rate = rate(sham_count, sham_n)
+    after_rate = rate(after_count, after_n)
+    batch_failed = (
+        after_rate > max(before_rate, sham_rate) + 0.05
+        if baseline
+        else bool(after_count or cross_count)
+    )
+    extra = {}
+    if not legacy:
+        excess = after_count - rate(baseline, before_n + sham_n) * after_n
+        p = (
+            None
+            if cross_count or not baseline
+            else fisher_greater(baseline, before_n + sham_n, after_count, after_n)
+        )
+        batch_failed = bool(
+            cross_count
+            or (after_count and not baseline)
+            or (p is not None and excess >= 3 and p < 0.05)
+        )
+        extra = dict(fisher_p=p, excess=excess)
+    return dict(
+        **extra,
+        compared=compared,
+        cross_round_drift_count=drift,
+        cross_round_drift_rate=rate(drift, compared),
+        strict_drift_count=strict,
+        before_drift_count=before_count,
+        before_drift_rate=before_rate,
+        sham_drift_count=sham_count,
+        sham_drift_rate=sham_rate,
+        baseline_drift_count=baseline,
+        baseline_drift_rate=rate(baseline, before_n + sham_n),
+        after_drift_count=after_count,
+        after_drift_rate=after_rate,
+        cross_phase_drift_count=cross_count,
+        hardware_batch_noise=bool(baseline),
+        status="FAIL" if strict or batch_failed else "PASS",
+    )
+
+
+def cold_parity(
+    warm, cold, *, max_drift=0.02, warm_outputs=None, cold_outputs=None, legacy=False
+):
+    if not legacy:
+        if not warm or len(warm) != len(cold):
+            return dict(
+                status="FAIL",
+                verdict="FAIL_COLD_MISMATCH",
+                pairing_valid=False,
+                output_drift_count=0,
+                output_parity=False,
+                metrics={},
+            )
+
+        def counts(rows):
+            return Counter(
+                (spec.sha(r["input"]), spec.sha(r["output"])) for r in rows or ()
+            )
+
+        a, b = counts(warm_outputs), counts(cold_outputs)
+        paired = warm_outputs is cold_outputs is None or (
+            bool(a)
+            and Counter(spec.sha(r["input"]) for r in warm_outputs or ())
+            == Counter(spec.sha(r["input"]) for r in cold_outputs or ())
+        )
+        drift = max((a - b).total(), (b - a).total())
+        metrics = {}
+        for k in ("tput", "ttft", "tpot"):
+            valid = all(
+                type(r.get(k)) in (int, float) and math.isfinite(r[k]) and r[k] > 0
+                for r in warm + cold
+            )
+            ratio = (
+                st.median(r[k] for r in cold) / st.median(r[k] for r in warm)
+                if valid
+                else None
+            )
+            metrics[k] = dict(
+                ratio=ratio,
+                drift_pct=(ratio - 1) * 100 if valid else None,
+                threshold_met=valid and 1 - max_drift <= ratio <= 1 + max_drift,
+            )
+        passed = (
+            paired and not drift and all(m["threshold_met"] for m in metrics.values())
+        )
+        return dict(
+            status="PASS" if passed else "FAIL",
+            verdict="PASS" if passed else "FAIL_COLD_MISMATCH",
+            pairing_valid=paired,
+            max_drift=max_drift,
+            metrics=metrics,
+            output_drift_count=drift,
+            output_parity=paired and not drift,
+        )
+    metrics = {}
+    for key in ("tput", "ttft", "tpot"):
+        ratio = st.median(r[key] for r in warm) / st.median(r[key] for r in cold)
+        met = ratio >= 1 - max_drift if key == "tput" else ratio <= 1 + max_drift
+        metrics[key] = dict(ratio=ratio, drift_pct=(ratio - 1) * 100, threshold_met=met)
+    refs = {spec.sha(r["input"]): r["output"] for r in warm_outputs or ()}
+    drift = 0
+    for row in cold_outputs or ():
+        key = spec.sha(row["input"])
+        if key in refs and row["output"] != refs[key]:
+            drift += 1
+    passed = not drift and all(m["threshold_met"] for m in metrics.values())
+    return dict(
+        status="PASS" if passed else "FAIL",
+        max_drift=max_drift,
+        metrics=metrics,
+        output_drift_count=drift,
+        output_parity=not drift,
+    )
+
+
+def pareto_performance(
+    tiers_before,
+    tiers_after,
+    *,
+    independent=False,
+    sham=None,
+    serial=False,
+    legacy=False,
+):
+    tiers = {}
+    measured = {}
+    regressed, improved = [], []
+    for tier in ("c1", "c_high"):
+        a, b = tiers_before.get(tier), tiers_after.get(tier)
+        if serial and tier == "c_high":
+            tiers[tier] = dict(status="unsupported", reason="serial_target")
+        elif not a or not b:
+            tiers[tier] = dict(status="unverified", reason="not_measured")
+        else:
+            control = sham.get(tier) if isinstance(sham, dict) else sham
+            res = performance(
+                a, b, independent=independent, sham=control, legacy=legacy
+            )
+            measured[tier] = tiers[tier] = res
+            for k, m in res["metrics"].items():
+                if not m["threshold_met"]:
+                    regressed.append(f"{tier}.{k}")
+                if m["ratio"] > 1 if k == "tput" else m["ratio"] < 1:
+                    improved.append(f"{tier}.{k}")
+    main = measured.get("c_high") or measured.get("c1", dict(n=0, metrics={}))
+    both = len(measured) == 2
+    exploratory = measured and all(
+        r.get("exploratory_verdict") == "PASS" for r in measured.values()
+    )
+    failed = regressed or any(r["verdict"] == "FAIL" for r in measured.values())
+    passed = both and all(r["verdict"] == "PASS" for r in measured.values())
+    return dict(
+        n=main["n"],
+        metrics=main["metrics"],
+        tiers=tiers,
+        formal=both and all(r["formal"] for r in measured.values()),
+        exploratory_verdict="FAIL"
+        if regressed
+        else "PASS"
+        if exploratory
+        else "INCONCLUSIVE",
+        verdict="FAIL" if failed else "PASS" if passed else "INCONCLUSIVE",
+        pareto_regression=bool(regressed),
+        pareto_tradeoff=bool(regressed and improved),
+        regressed_metrics=regressed,
+        improved_metrics=improved,
+    )
+
+
+def candidate_cold_delivery(
+    warm, cold, *, winner, installed, cold_base, warm_outputs, cold_outputs, **options
+):
+    """DV01 pairing hook only. BB08 never supplies candidate delivery credit."""
+    if (
+        options.get("legacy")
+        or not winner
+        or winner != installed
+        or not cold_base
+        or winner == cold_base
+        or not warm_outputs
+        or not cold_outputs
+    ):
+        return dict(
+            status="FAIL",
+            verdict="FAIL_COLD_MISMATCH",
+            reason="delivery identity or outputs",
+        )
+    return cold_parity(
+        warm, cold, warm_outputs=warm_outputs, cold_outputs=cold_outputs, **options
+    )

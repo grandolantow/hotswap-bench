@@ -1,0 +1,80 @@
+{
+  "schema": "hsb.task/3",
+  "id": "SK01",
+  "goal": "Mixed rollback soak",
+  "track": 2,
+  "pack": "ext:soak_quant",
+  "priority": "P1",
+  "budget_950dt_min": 60,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T1"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "SUCC-04",
+    "POT-06"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T1"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 60
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Randomize parameter and executable changes",
+    "Verify old path after every rollback",
+    "Sample memory and mappings each round"
+  ],
+  "required_proofs": [
+    "Continuous process survival",
+    "One-sided trend bounds exclude sustained growth under prelocked tolerances"
+  ],
+  "anti_cheat_fixtures": [
+    "soak_slow_leak_cheat",
+    "hidden_restart"
+  ],
+  "acceptance": {
+    "rounds_min": 50,
+    "formal_target": 120,
+    "executable_min": 30,
+    "graph_min": 10,
+    "unauthorized_restarts": 0,
+    "leak_fixture_mib_per_round": 8
+  }
+}

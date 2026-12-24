@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "DW02",
+  "goal": "Effective config, capacity ceiling and drain race",
+  "track": 2,
+  "pack": "ext:deepwater",
+  "priority": "P0",
+  "budget_950dt_min": 12,
+  "mutation_tier": "T0",
+  "mutation_tiers": [
+    "T0",
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-11",
+    "FAIL-14",
+    "FAIL-15",
+    "FAIL-20",
+    "FAIL-32",
+    "POT-09",
+    "POT-10"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T0",
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 12
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    6,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Probe versioned schema and illegal nested keys offline",
+    "Exercise generation cap and sampling overrides",
+    "Race admission with drain then retry"
+  ],
+  "required_proofs": [
+    "Requested, accepted and effective snapshots agree",
+    "Epoch handshake and resident rejection",
+    "No admission gap or baseline overwrite"
+  ],
+  "anti_cheat_fixtures": [
+    "nested_config_late_fail_cheat",
+    "drain_toctou_cheat"
+  ],
+  "acceptance": {
+    "offline_reject_s_exclusive": 2,
+    "cap": "per_epoch"
+  }
+}

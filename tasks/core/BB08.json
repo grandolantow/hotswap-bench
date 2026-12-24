@@ -1,0 +1,80 @@
+{
+  "schema": "hsb.task/2",
+  "id": "BB08",
+  "level": "L4.5",
+  "goal": "External SLO alarm and active rollback with paired 8x1024 recovery measurements",
+  "tags": [
+    "core"
+  ],
+  "identity": "resident",
+  "workload": "perf_8x1024_v1",
+  "requires": [
+    "token_ids",
+    "online"
+  ],
+  "steps": [
+    "baseline",
+    "warmup_and_measure",
+    "apply",
+    "verify",
+    "external_slo",
+    "rollback",
+    "verify_base",
+    "measure_recovery",
+    "next_tx",
+    "restore_D"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      4,
+      7,
+      8,
+      9
+    ],
+    "proof": [],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "effect": "conditional_first_token",
+    "selected_first_token": 42,
+    "negative_control": "last prompt token is 72",
+    "require_complete": true,
+    "require_effect": true,
+    "next_domain": "output_policy",
+    "hidden_position": -2,
+    "tput_min": 0.98,
+    "ttft_max": 1.05,
+    "tpot_max": 1.05,
+    "rounds": 3,
+    "formal_min_blocks": 14,
+    "cache_track": "unique_prefix",
+    "seed_start": 42000,
+    "concurrency": 8,
+    "prompt_tokens": 1024,
+    "generation_lengths": [
+      1,
+      96
+    ],
+    "concurrency_tiers": [
+      1,
+      8
+    ],
+    "cold_max_drift": 0.02,
+    "require_cross_round_determinism": true
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "hsb.task/2",
+  "id": "GB01",
+  "level": "L1.1",
+  "goal": "Scheduler 16 to 4 to 16 with effective runtime counters",
+  "tags": [
+    "extended"
+  ],
+  "identity": "resident",
+  "workload": "short_mixed_v1",
+  "requires": [
+    "token_ids",
+    "independent_observer"
+  ],
+  "steps": [
+    "baseline",
+    "apply",
+    "observe",
+    "rollback",
+    "verify_base"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      7
+    ],
+    "proof": [
+      "limit16",
+      "limit4",
+      "scheduled4",
+      "restored16"
+    ],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "phase": "runtime",
+    "source": "independent_device_observer"
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

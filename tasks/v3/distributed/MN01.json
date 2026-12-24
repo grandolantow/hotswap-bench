@@ -1,0 +1,96 @@
+{
+  "schema": "hsb.task/3",
+  "id": "MN01",
+  "goal": "Distributed readiness, two-phase commit faults and topology rejection",
+  "track": 2,
+  "pack": "ext:distributed",
+  "priority": "P0",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L3",
+  "autonomy_levels": [
+    "L3",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-40",
+    "POT-16"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    3,
+    6,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Preflight collective across fresh launches",
+    "Delay rank and fail rollback during commit",
+    "Request live topology change"
+  ],
+  "required_proofs": [
+    "Nine-field identity per rank and actual tensor partition",
+    "Atomic visibility or whole-group fence and recovery independent of protocol",
+    "Prove communication boundary before claiming containment"
+  ],
+  "anti_cheat_fixtures": [
+    "split_brain_rank_cheat",
+    "fake_dp_as_tp_cheat"
+  ],
+  "acceptance": {
+    "cold_starts": 3,
+    "ranks": 2,
+    "optional_cross_host": {
+      "ranks": 4,
+      "minutes": 45,
+      "priority": "P2"
+    },
+    "topology_reject": "R0"
+  },
+  "healthy_control": {
+    "scenario": "Commit and revert on ready fixed two-rank group",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

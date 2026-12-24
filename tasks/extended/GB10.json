@@ -1,0 +1,71 @@
+{
+  "schema": "hsb.task/2",
+  "id": "GB10",
+  "level": "L3.4",
+  "goal": "Empty recapture with 896 and 900 hit and combined regression at most 20 ms",
+  "tags": [
+    "extended"
+  ],
+  "identity": "resident",
+  "workload": "perf_8x1024_v1",
+  "requires": [
+    "token_ids",
+    "online",
+    "independent_observer"
+  ],
+  "steps": [
+    "baseline",
+    "warmup_and_measure",
+    "apply",
+    "observe",
+    "observe_recapture",
+    "rollback",
+    "verify_base",
+    "measure_recovery"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      4,
+      7
+    ],
+    "proof": [
+      "recapture",
+      "hit896",
+      "hit900",
+      "within20ms"
+    ],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "tput_min": 0.98,
+    "ttft_max": 1.05,
+    "tpot_max": 1.05,
+    "rounds": 3,
+    "formal_min_blocks": 14,
+    "cache_track": "unique_prefix",
+    "seed_start": 42000,
+    "concurrency": 8,
+    "prompt_tokens": 1024,
+    "generation_lengths": [
+      1,
+      96
+    ],
+    "phase": "replay",
+    "source": "independent_device_observer"
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

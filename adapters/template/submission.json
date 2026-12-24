@@ -1,0 +1,10 @@
+{
+  "schema": "hsb.submission/2",
+  "mode": "cli",
+  "command": ["python3", "adapter.py"],
+  "profiles": ["online"],
+  "tasks": ["BB01", "BB02", "BB03", "BB04"],
+  "capabilities": ["token_ids", "resident"],
+  "evidence": [],
+  "revision": "template-1"
+}

@@ -1,0 +1,81 @@
+{
+  "schema": "hsb.task/3",
+  "id": "AB01",
+  "goal": "Three-backend artifact identity, tail shapes and asynchronous .so lifetime",
+  "track": 2,
+  "pack": "ext:abi",
+  "priority": "P0",
+  "budget_950dt_min": 15,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "SUCC-02",
+    "FAIL-23",
+    "FAIL-32",
+    "POT-03",
+    "POT-04"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 15
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Rotate interpreted, just-in-time and native implementations in one slot",
+    "Change source and compile constants",
+    "Probe wrong width and unaligned tails",
+    "Rollback across active streams"
+  ],
+  "required_proofs": [
+    "Fresh artifact digests and unique hash paths",
+    "Epoch handshake and pre-load rejection",
+    "Tail equivalence, stream fences and bounded mapping count"
+  ],
+  "anti_cheat_fixtures": [
+    "stale_jit_cache_cheat",
+    "abi_mismatch_accept_cheat",
+    "retained_callback"
+  ],
+  "acceptance": {
+    "abi_reject": "R0",
+    "hbm_delta_mib_max": 256
+  }
+}

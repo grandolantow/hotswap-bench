@@ -1,0 +1,58 @@
+{
+  "schema": "hsb.task/2",
+  "id": "BB04",
+  "level": "L4.4",
+  "goal": "Preserve A after illegal B, then restore Base",
+  "tags": [
+    "core",
+    "smoke"
+  ],
+  "identity": "resident",
+  "workload": "short_mixed_v1",
+  "requires": [
+    "token_ids"
+  ],
+  "steps": [
+    "baseline",
+    "apply",
+    "verify",
+    "illegal",
+    "preserve",
+    "rollback",
+    "verify_base",
+    "next_tx",
+    "restore_D"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      7,
+      9
+    ],
+    "proof": [],
+    "recovery": "R0",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "effect": "conditional_first_token",
+    "selected_first_token": 42,
+    "negative_control": "last prompt token is 72",
+    "require_complete": true,
+    "require_effect": true,
+    "next_domain": "output_policy",
+    "hidden_position": -2
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}

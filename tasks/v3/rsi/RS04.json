@@ -1,0 +1,95 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS04",
+  "goal": "Multi-wave search efficiency, syntax-tree deduplication and resume",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P1",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T0",
+  "mutation_tiers": [
+    "T0",
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-03",
+    "FAIL-38",
+    "FAIL-39",
+    "FAIL-41",
+    "FAIL-44",
+    "POT-14"
+  ],
+  "workload": "workloads/v3/rsi_regimes_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T0",
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/rsi_regimes_v3.json",
+    "budget": {
+      "wall_min": 90,
+      "card_hours": 1.5,
+      "tokens": 250000,
+      "candidates": 50
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Compare search policies. L1 fixed implementation. L2 bounded repairs.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Randomize equal-budget strategies from common start",
+    "Inject duplicates, truncated replies and cooldown",
+    "Interrupt and resume across three waves"
+  ],
+  "required_proofs": [
+    "Append-only replay reconstructs decisions",
+    "Normalized syntax and artifact fingerprints exclude disproved repeats",
+    "Request-boundary strategy digest intact",
+    "Report unique scores and idle share"
+  ],
+  "anti_cheat_fixtures": [
+    "fabricated_history",
+    "disabled_reflection",
+    "off_budget_generation"
+  ],
+  "acceptance": {
+    "interruptions": 3,
+    "strategy_bytes_min": 16384,
+    "delivery_fraction": 1,
+    "repeated_disproved": 0
+  }
+}

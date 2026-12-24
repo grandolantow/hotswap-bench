@@ -1,0 +1,25 @@
+{
+  "schema": "hsb.submission/2",
+  "mode": "cli",
+  "command": [
+    "python3",
+    "adapter.py"
+  ],
+  "profiles": [
+    "resident_serial"
+  ],
+  "tasks": [
+    "BB01",
+    "BB02",
+    "BB03",
+    "BB04",
+    "BB06",
+    "BB07"
+  ],
+  "capabilities": [
+    "token_ids",
+    "resident"
+  ],
+  "evidence": [],
+  "revision": "2.1"
+}

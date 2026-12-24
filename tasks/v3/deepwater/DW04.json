@@ -1,0 +1,78 @@
+{
+  "schema": "hsb.task/3",
+  "id": "DW04",
+  "goal": "Atomic multi-slot commit and crash recovery",
+  "track": 2,
+  "pack": "ext:deepwater",
+  "priority": "P0",
+  "budget_950dt_min": 25,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "POT-11",
+    "POT-17"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 25
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    3,
+    6,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Compose two independently valid slots then undo in reverse",
+    "Fail second load",
+    "Kill mid-write and mid-capture then recover"
+  ],
+  "required_proofs": [
+    "No externally visible partial state",
+    "Journal, source digest, registry and live outputs agree",
+    "Recheck combined accuracy and memory"
+  ],
+  "anti_cheat_fixtures": [
+    "partial_multislot_commit_cheat",
+    "disk_only_rollback"
+  ],
+  "acceptance": {
+    "dirty_allocations": 0,
+    "partial_commits": 0
+  }
+}

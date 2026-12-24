@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hotswap-bench"
+version = "3.0.0"
+description = "Engine-agnostic, tamper-evident benchmark for live LLM inference hot-swapping and autonomous RSI systems"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+hsb = "hsb.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["hsb*", "mock*", "adapters*"]

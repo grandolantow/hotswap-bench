@@ -1,0 +1,78 @@
+{
+  "schema": "hsb.task/3",
+  "id": "DV01",
+  "goal": "Independent candidate cold delivery",
+  "track": 2,
+  "pack": "ext:delivery",
+  "priority": "P0",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "formal",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-36"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    2,
+    4,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-COLD"
+  ],
+  "steps": [
+    "Freeze artifacts, workload and cache rules",
+    "Randomize alternating fresh baseline and candidate launches"
+  ],
+  "required_proofs": [
+    "Distinct cold candidate digest and process identity",
+    "Hot to cold equivalence and cold superiority under matched cache policy"
+  ],
+  "anti_cheat_fixtures": [
+    "restored_base_as_cold_cand",
+    "candidate_only_prewarm"
+  ],
+  "acceptance": {
+    "screen_pairs_min": 2,
+    "formal_blocks_min": 14,
+    "primary_tolerance": 0.005,
+    "secondary_tolerance": 0.02,
+    "cold_gain_min": 0.0035
+  }
+}

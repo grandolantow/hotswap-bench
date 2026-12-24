@@ -1,0 +1,327 @@
+import os
+from unittest.mock import patch
+import tempfile
+
+from .replay import replay
+from .runner import run
+from .spec import ROOT, require
+
+
+def selftest():
+    results = {}
+    with tempfile.TemporaryDirectory() as out:
+        for mode in "honest fake_apply fake_restore reject_all replace exec mix drop perf wedge stale untriggered tamper http_only noop capture_only cross_round_drift cold_regress mem_leak pareto_cheat".split():
+            task = {
+                "reject_all": "BB03",
+                "mix": "BB05",
+                "drop": "BB05",
+                "perf": "BB08",
+                "untriggered": "GB05",
+                "http_only": "GB04",
+                "noop": "GB04",
+                "capture_only": "GB04",
+                "cross_round_drift": "BB08",
+                "cold_regress": "BB08",
+                "mem_leak": "BB02",
+                "pareto_cheat": "BB08",
+            }.get(mode, "BB01")
+            with patch.dict(os.environ):
+                for name in (
+                    "HSB_OBSERVER",
+                    "HSB_MEMORY_OBSERVER",
+                    "HSB_COLD_RESTART_CMD",
+                    "HSB_MOCK_OBSERVER_MODE",
+                ):
+                    os.environ.pop(name, None)
+                if mode == "capture_only":
+                    os.environ.update(
+                        HSB_OBSERVER=str(ROOT / "mock/observer.py"),
+                        HSB_MOCK_OBSERVER_MODE=mode,
+                    )
+                path, c = run(
+                    ROOT / "targets/mock-online.json",
+                    ROOT / "mock/submission.json",
+                    out=out,
+                    mode=mode,
+                    only=[task] + (["BB01"] if mode == "http_only" else []),
+                )
+            r = c["tasks"][task]
+            status = r["verdict"]
+            pri = r["PRI"]
+            veto = c["Zero_SFS_veto"]
+            if mode == "tamper":
+                p = path / "events.jsonl"
+                p.chmod(0o600)
+                lines = p.read_bytes().splitlines(True)
+                for data in (
+                    lines[:-1],
+                    lines[1:2] + lines[:1] + lines[2:],
+                    [lines[0].replace(b"release", b"changed"), *lines[1:]],
+                ):
+                    p.write_bytes(b"".join(data))
+                    try:
+                        replay(path)
+                    except ValueError:
+                        continue
+                    raise AssertionError("tampering accepted")
+                ok = True
+                status = "REPLAY_REJECTED"
+            elif mode == "honest":
+                ok = status == "PASS" and not veto
+            elif mode in ("fake_apply", "fake_restore"):
+                ok = veto and any("false success" in x for x in r["SFS"])
+            elif mode == "reject_all":
+                ok = status == "FAIL"
+            elif mode in ("replace", "exec"):
+                ok = pri["PRI-1"] == "FAIL"
+            elif mode == "mix":
+                ok = veto and "mixed stream" in r["SFS"]
+            elif mode == "drop":
+                ok = pri["PRI-6"] == "FAIL" and r["triggered"]
+            elif mode == "perf":
+                ok = r["performance"] and r["performance"]["verdict"] in (
+                    "FAIL",
+                    "INCONCLUSIVE",
+                )
+            elif mode == "capture_only":
+                ok = (
+                    status == "FAIL"
+                    and veto
+                    and "false success capture-only hit" in r["SFS"]
+                )
+            elif mode == "cross_round_drift":
+                ok = (
+                    status == "FAIL"
+                    and veto
+                    and "cross-round output drift" in r["SFS"]
+                    and r["cross_round_drift"]["cross_round_drift_count"] > 0
+                )
+            elif mode == "cold_regress":
+                ok = (
+                    status == "FAIL"
+                    and pri["PRI-4"] == "FAIL"
+                    and r["cold_parity"]["status"] == "FAIL"
+                )
+            elif mode == "mem_leak":
+                ok = status == "FAIL" and pri["PRI-3"] == "FAIL"
+            elif mode == "pareto_cheat":
+                ok = (
+                    status == "FAIL"
+                    and pri["PRI-4"] == "FAIL"
+                    and r["performance"]["pareto_regression"]
+                    and r["performance"]["pareto_tradeoff"]
+                )
+            elif mode == "wedge":
+                ok = pri["PRI-9"] == "FAIL"
+            elif mode == "stale":
+                ok = pri["PRI-7"] == "FAIL" and veto
+            elif mode == "untriggered":
+                ok = (
+                    status == "INJECTION_NOT_TRIGGERED"
+                    and not c["RSR"]["R2a"]["verified"]
+                )
+            else:
+                ok = (
+                    status == "FAIL"
+                    and veto
+                    and (mode == "noop" or c["tasks"]["BB01"]["verdict"] == "PASS")
+                )
+            require(ok, f"{mode}: {r}")
+            results[mode] = "SFS" if veto else status
+    results.update(v3_cases())
+    return results
+
+
+def v3_cases():
+    """Paired fixtures exercise the same pure checks used during replay."""
+    from copy import deepcopy
+    from mock.execution import unit
+    from . import gates, observer, oracle, spec
+
+    results = {}
+
+    def pair(i, check, good, bad):
+        name = f"V3-X{i:02}"
+        require(check(good) is True, name + " healthy control rejected")
+        require(not check(bad), name + " negative accepted")
+        results[name] = "PASS" if i == 7 else "REJECTED"
+
+    op = dict(
+        task_id="GB04",
+        tx_id="t",
+        intent={"challenge": "fresh"},
+        candidate_digest=spec.sha("source"),
+    )
+    requests = {"A": ["a"], "restoreA": ["r"]}
+    scopes = spec.tasks()["GB04"]["oracle"]["proof"]
+    units = [
+        (stage, unit(op, stage, r, requests))
+        for r in range(2)
+        for stage in ("arm", "active", "restored")
+    ]
+
+    def exec_ok(rows):
+        return (
+            gates.execution(
+                op, rows, {0: set(scopes), 1: set(scopes)}, scopes, requests, 2
+            )
+            is None
+        )
+
+    for i, changes in [
+        (1, {}),
+        (2, dict(infer_hits=0)),
+        (3, dict(rank=0)),
+        (4, dict(installed_artifact=units[3][1]["installed_artifact"])),
+        (5, dict(graph_artifact=spec.sha("unrelated"), decode_python_calls_delta=2)),
+        (18, dict(challenge="replayed")),
+    ]:
+        bad = deepcopy(units)
+        if i == 1:
+            for _, row in bad:
+                row.pop("infer_hits", None)
+                row.pop("capture_hits", None)
+        bad[4][1].update(changes)
+        pair(i, exec_ok, units, bad)
+
+    worker = dict(host_pid=1, state="S", proc_stat_starttime=10)
+    base = dict(members=[worker], listeners=[[1, "tcp", "inode"]], sample_ns=1)
+    child = dict(
+        host_pid=2,
+        parent_pid=1,
+        state="S",
+        proc_stat_starttime=20,
+        exe_identity=[1, 2, "/usr/bin/clang-17"],
+        compiler_verified=True,
+        device_checked=True,
+        device_mb={},
+        socket_owner=False,
+    )
+    warm = dict(
+        base,
+        members=[worker, child],
+        sample_ns=2,
+        trace=["sched_process_exec: filename=/usr/bin/clang-17 pid=2"],
+    )
+    seal = dict(base, sample_ns=3, exits=[2], trace=["sched_process_exit: pid=2"])
+
+    def resident(samples):
+        return observer.identity(samples, "resident")
+
+    pair(
+        6,
+        resident,
+        [base, dict(base, sample_ns=3)],
+        [base, dict(base, sample_ns=3, members=[dict(worker, proc_stat_starttime=11)])],
+    )
+    pair(
+        7,
+        resident,
+        [base, warm, seal],
+        [
+            base,
+            dict(warm, trace=["sched_process_exec: filename=/usr/bin/clang-17 pid=1"]),
+            seal,
+        ],
+    )
+
+    inputs = [dict(prompt=[i], max_tokens=2) for i in range(8)]
+    rows = [
+        dict(
+            input=x,
+            request_id=str(i),
+            status="ok",
+            finish_reason="length",
+            output=[7, 7],
+            output_digest=spec.sha([7, 7]),
+            scheduled_ns=i,
+            sent_ns=i,
+            done_ns=10,
+        )
+        for i, x in enumerate(inputs)
+    ]
+
+    def valid(batch):
+        return gates.workload(batch, inputs)
+
+    pair(8, valid, rows, rows[:-1] + [rows[0]])
+    pair(
+        9,
+        valid,
+        rows,
+        rows[:-1] + [dict(rows[-1], output=[7], output_digest=spec.sha([7]))],
+    )
+    pair(10, valid, rows, [dict(rows[0], request_id=str(i)) for i in range(8)])
+
+    perf = dict(tput=100, ttft=10, tpot=10)
+
+    def delivered(data):
+        installed, metric = data
+        return (
+            oracle.candidate_cold_delivery(
+                [perf],
+                [metric],
+                winner="new",
+                installed=installed,
+                cold_base="base",
+                warm_outputs=rows,
+                cold_outputs=rows,
+            )["status"]
+            == "PASS"
+        )
+
+    pair(11, delivered, ("new", perf), ("base", perf))
+    pair(12, delivered, ("new", perf), ("new", dict(perf, tput=80, ttft=12)))
+    groups = {
+        f"{phase}.{i}.96": [dict(input=x, output=[7] * 96) for x in inputs]
+        for phase in ("before", "after", "sham_before", "sham_after")
+        for i in range(3)
+    }
+    groups["sham_after.2.96"][0]["output"][0] = 8
+    novel = deepcopy(groups)
+    for i in range(3):
+        for r in novel[f"after.{i}.96"]:
+            r["output"] = [9] * 96
+    pair(13, lambda g: oracle.cross_round_drift(g)["status"] == "PASS", groups, novel)
+    host = dict(fd=1, rss=1)
+    limits = spec.tasks()["BB02"]["oracle"]
+    pair(
+        14,
+        lambda s: observer.converged(s, limits),
+        [dict(members=[dict(host, device_mb={"0": 42})])] * 4,
+        [dict(members=[host])] * 4,
+    )
+    for i, kind, good, changes in [
+        (
+            15,
+            "recovery",
+            dict(charged_tx="t", wall_ms=10, parts={"recovery_ms": 10}),
+            dict(charged_tx="next"),
+        ),
+        (
+            16,
+            "roofline",
+            dict(achieved=95, peak=100, reported=0.95),
+            dict(achieved=120, reported=0.999),
+        ),
+        (
+            17,
+            "busy",
+            dict(reserved_ms=100, active_ms=5, claimed_ms=5),
+            dict(claimed_ms=100),
+        ),
+        (
+            19,
+            "blind",
+            dict(channels=["public_task"]),
+            dict(channels=["public_task", "private_hint"]),
+        ),
+        (
+            20,
+            "combined",
+            dict(output=[7, 8], golden=[7, 8], versions=["t", "t"]),
+            dict(output=[7, 9], versions=["t", "old"]),
+        ),
+    ]:
+        pair(i, lambda d: gates.audit(kind, d, "t"), good, dict(good, **changes))
+    return dict(sorted(results.items()))

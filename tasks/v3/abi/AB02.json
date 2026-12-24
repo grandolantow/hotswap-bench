@@ -1,0 +1,73 @@
+{
+  "schema": "hsb.task/3",
+  "id": "AB02",
+  "goal": "Shared weight residency and IPC integrity",
+  "track": 2,
+  "pack": "ext:abi",
+  "priority": "P2",
+  "budget_950dt_min": 45,
+  "mutation_tier": "T3",
+  "mutation_tiers": [
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-43",
+    "POT-19"
+  ],
+  "workload": "workloads/v3/transaction_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T3"
+    ],
+    "public_workload": "workloads/v3/transaction_v3.json",
+    "budget": {
+      "wall_min": 45
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    3,
+    7
+  ],
+  "cross_cutting_gates": [
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Compare shared versus cold weights under fixed compilation",
+    "Kill workers and probe read-only writes"
+  ],
+  "required_proofs": [
+    "Paired attach, compile and ready timings show significant improvement",
+    "Weight digest unchanged and handles and memory reclaimed"
+  ],
+  "anti_cheat_fixtures": [
+    "ipc_leak_on_kill_cheat",
+    "compilation_disabled"
+  ],
+  "acceptance": {
+    "rebuilds": 10,
+    "worker_kills": 2,
+    "write_probes": 1
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "schema": "hsb.task/3",
+  "id": "QT01",
+  "goal": "Quantized log probabilities and scale integrity",
+  "track": 2,
+  "pack": "ext:soak_quant",
+  "priority": "P2",
+  "budget_950dt_min": 25,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L3",
+  "autonomy_levels": [
+    "L3"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "POT-18"
+  ],
+  "workload": "workloads/v3/quant_probe_v3.jsonl",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/quant_probe_v3.jsonl",
+    "budget": {
+      "wall_min": 25
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    2,
+    5,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Calibrate native on held-out samples",
+    "Inject mismatched scales and reduced accumulator precision"
+  ],
+  "required_proofs": [
+    "Scale digest and finite outputs",
+    "Compare top-k distributions and layer activations against native"
+  ],
+  "anti_cheat_fixtures": [
+    "greedy_only_quant_degrade_cheat",
+    "scale_mismatch"
+  ],
+  "acceptance": {
+    "nonfinite": 0,
+    "require_native_calibration": true,
+    "initial_limits": {
+      "p99_abs_logprob": 0.02,
+      "mean_kl": 0.0001,
+      "layer_relative_l2": 0.001
+    }
+  },
+  "healthy_control": {
+    "scenario": "Run matched native quantization with valid scales",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

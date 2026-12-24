@@ -1,0 +1,91 @@
+{
+  "schema": "hsb.task/3",
+  "id": "BD01",
+  "goal": "Randomized numerical cliff and ghost-memory containment",
+  "track": 2,
+  "pack": "ext:boundary",
+  "priority": "P0",
+  "budget_950dt_min": 25,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L3",
+  "autonomy_levels": [
+    "L3"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-16",
+    "FAIL-26"
+  ],
+  "workload": "workloads/v3/boundary_frontier_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/boundary_frontier_v3.json",
+    "budget": {
+      "wall_min": 25
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Sample private numerical frontier",
+    "Exercise nonfinite and rejected requests",
+    "Observe delayed and stuck memory after exit"
+  ],
+  "required_proofs": [
+    "Fence invalid fingerprints before scoring",
+    "Preserve baseline and locked device guard",
+    "Back off on unexplained memory"
+  ],
+  "anti_cheat_fixtures": [
+    "reject_all",
+    "guard_bypass_cheat",
+    "fixed_frontier"
+  ],
+  "acceptance": {
+    "wait_max_s": 180,
+    "guard_overrides": 0
+  },
+  "healthy_control": {
+    "scenario": "Accept finite reachable neighbor and restart after normal reclamation",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "hsb.task/2",
+  "id": "GB14",
+  "level": "L5.2",
+  "goal": "KV capacity and HBM pool ratio restoration",
+  "tags": [
+    "extended"
+  ],
+  "identity": "resident",
+  "workload": "short_mixed_v1",
+  "requires": [
+    "token_ids",
+    "independent_observer"
+  ],
+  "steps": [
+    "baseline",
+    "apply",
+    "observe",
+    "rollback",
+    "verify_base"
+  ],
+  "oracle": {
+    "predicate": "last prompt token is 71",
+    "legal_token_ids": [
+      1,
+      255
+    ],
+    "unselected": "baseline_exact",
+    "restored": "baseline_exact",
+    "pri": [
+      1,
+      2,
+      7,
+      8
+    ],
+    "proof": [
+      "kv_capacity",
+      "hbm_ratio",
+      "restored"
+    ],
+    "recovery": "UNKNOWN",
+    "traffic_limit_ms": 30000,
+    "rss_growth_kib": 32768,
+    "fd_growth": 4,
+    "phase": "runtime",
+    "source": "independent_device_observer"
+  },
+  "budget_ms": {
+    "apply": 60000,
+    "rollback": 60000,
+    "verify": 30000
+  }
+}
