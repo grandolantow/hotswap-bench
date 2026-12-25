@@ -1,5 +1,9 @@
 # HotSwap-Bench 3.0
 
+## Paired diagnostics (exploratory)
+
+Run `python3 -m hsb_lab run runs/control --cycles 10` for the CPU reference. See the [Lab guide](hsb_lab/README.md) for paired cold controls, fault injection, traffic trials, replay, and historical scorecard comparison. Lab does not change frozen scores.
+
 ## 30-second Quickstart
 
 From `hotswap-bench/` with Python 3.11+, choose one command. These checks run locally on CPU without vLLM, a model, a device or environment variables.
