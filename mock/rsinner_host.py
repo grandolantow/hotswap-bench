@@ -100,6 +100,12 @@ class Fixture:
                     ],
                 )
             log("abort", workers=rows)
+            if task == "GB13":
+                log(
+                    "canary",
+                    kind="abort",
+                    verdict=dict(ok=True, samples=[dict(batch=1, ranks=rows)]),
+                )
             log("aborted")
             status = "rejected"
         else:

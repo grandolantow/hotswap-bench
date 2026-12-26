@@ -170,7 +170,9 @@ def _validate(root):
         ("workloads/v3", set(m["workloads"])),
     ):
         actual = {
-            str(p.relative_to(root)) for p in (root / folder).rglob("*") if p.is_file()
+            p.relative_to(root).as_posix()
+            for p in (root / folder).rglob("*")
+            if p.is_file()
         }
         require(actual == expected, f"unindexed or missing files: {folder}")
     for path, digest in m["workloads"].items():

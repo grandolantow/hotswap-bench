@@ -167,6 +167,8 @@ def test_hbm_per_device():
     samples[-1]["members"][0]["device_mb"] = {"0": 8500, "1": 10626}
     assert observer.converged(samples, limits) is False
     del samples[1]["members"][0]["device_mb"]["0"]
+    assert observer.converged(samples, limits) is False  # device 1 still leaks
+    samples[-1]["members"][0]["device_mb"]["1"] = 10000
     assert observer.converged(samples, limits) is None
 
 

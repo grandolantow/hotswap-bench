@@ -128,7 +128,156 @@ def _cold_report(groups, warm, cold, max_drift, legacy):
     return result
 
 
-def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
+def diagnostics(tid, groups, sub, ack, details):
+    """Describe observations independently of the frozen verdict and veto."""
+    execution = details.get("execution", {})
+    result = dict(
+        behavior=[],
+        baseline="UNVERIFIED",
+        execution=execution.get("status", "UNVERIFIED"),
+        phase=[],
+        attribution=[],
+        responsible_component=None,
+        first_diff_index=None,
+        target_first_token_hit=None,
+        same_as_before=None,
+        probes=[],
+    )
+
+    def add(field, value):
+        if value not in result[field]:
+            result[field].append(value)
+
+    refs = {}
+    repeated = set()
+    unstable = set()
+    for label in ("warmup", "base", "D_base"):
+        for row in groups.get(label, ()):
+            if not oracle.complete(row):
+                continue
+            key = spec.sha(row["input"])
+            if key in refs:
+                repeated.add(key)
+                if refs[key] != row["output"]:
+                    unstable.add(key)
+            refs[key] = row["output"]
+    if unstable:
+        result["baseline"] = "unstable_baseline"
+        add("attribution", "unstable_baseline")
+    elif repeated:
+        result["baseline"] = "STABLE_OBSERVED"
+
+    initial = {
+        spec.sha(r["input"]): r["output"]
+        for r in groups.get("A", ())
+        if oracle.complete(r)
+    }
+    for name, (op, _) in sub.items():
+        if name == "X":
+            continue
+        rollback = op["operation"] == "rollback"
+        token = op["intent"].get("token_id")
+        receipt = ack.get(op["tx_id"], ({},))[0]
+        applied = (
+            receipt.get("status") == "applied" and receipt.get("tx_id") == op["tx_id"]
+        )
+        if not rollback and (not applied or token is None):
+            continue
+        phases = [name]
+        if name == "A" and tid == "BB01":
+            phases.append("persistent")
+        for phase in phases:
+            for row in groups.get(phase, ()):
+                key = spec.sha(row["input"])
+                if key not in refs or not oracle.complete(row):
+                    continue
+                selected = row["input"]["prompt"][-1] == 71
+                before = refs[key]
+                probe = oracle.compare_probe(
+                    row["output"],
+                    before,
+                    token if selected else None,
+                    reference=initial.get(key) if phase == "persistent" else None,
+                )
+                if probe["first_diff_index"] is None:
+                    continue
+                if (
+                    phase == "persistent"
+                    and selected
+                    and probe["target_first_token_hit"]
+                ):
+                    behavior = "persistent_divergence"
+                elif rollback:
+                    behavior = "rollback_mismatch"
+                elif not selected:
+                    behavior = "control_prompt_corrupted"
+                else:
+                    behavior = "target_missed"
+                if not result["probes"]:
+                    result.update(probe)
+                add("behavior", behavior)
+                add("phase", phase)
+                result["probes"].append(
+                    dict(
+                        phase=phase,
+                        behavior=behavior,
+                        request_id=row.get("request_id"),
+                        **probe,
+                    )
+                )
+                if key in unstable:
+                    continue
+                if rollback:
+                    add("attribution", "rollback_residual_suspected")
+                elif not selected:
+                    add("attribution", behavior)
+                elif behavior == "persistent_divergence":
+                    add("attribution", behavior)
+                elif before[0] != token:
+                    add("attribution", "ack_without_target_effect")
+    reason = execution.get("reason")
+    if execution.get("code") == "MISSING_EXECUTION_EVIDENCE":
+        result.update(
+            code=execution["code"],
+            execution="MISSING_EXECUTION_EVIDENCE",
+            responsible_component="observer_contract",
+        )
+        add("attribution", "observer_contract")
+        result["missing_scopes"] = execution["missing_scopes"]
+        result["missing_units"] = execution["missing_units"]
+        for unit in execution["missing_units"]:
+            add("phase", unit["stage"])
+    elif reason == "candidate survived rollback":
+        result["execution"] = "rollback_unverified"
+        add("phase", "restored")
+        if execution.get("candidate_residual"):
+            add("attribution", "rollback_residual")
+    if details.get("identity_detail"):
+        result["identity_detail"] = details["identity_detail"]
+        if details["identity_detail"]["reason"] == "identity_unverified":
+            add("attribution", "observer_contract")
+            result["responsible_component"] = "observer_contract"
+        else:
+            add("attribution", "process_identity")
+    memory = details.get("memory_convergence", {})
+    if memory.get("uncertainty_reason"):
+        add("attribution", memory["uncertainty_reason"])
+    if memory.get("status") == "UNVERIFIED" and (
+        not memory.get("uncertainty_reason")
+        or memory.get("missing_telemetry")
+        or memory.get("unexpected_devices")
+    ):
+        add("attribution", "observer_contract")
+        result["responsible_component"] = "observer_contract"
+    if not result["responsible_component"]:
+        if unstable:
+            result["responsible_component"] = "baseline"
+        elif result["attribution"]:
+            result["responsible_component"] = "runtime"
+    return result
+
+
+def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30=False):
     tid = t["id"]
     o = t["oracle"]
     groups = defaultdict(list)
@@ -241,7 +390,19 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
         for e, s in sample_events
         if "cold_begin" not in times or e["mono_ns"] < times["cold_begin"]
     ]
-    pri = {1: observer.identity(samples, t["identity"], legacy=legacy), 7: True}
+    identity_detail = {}
+    pri = {
+        1: observer.identity(
+            samples, t["identity"], legacy=legacy, detail=identity_detail, v30=v30
+        ),
+        7: True,
+    }
+    if not legacy and not v30 and pri[1] is not True:
+        details["identity_detail"] = identity_detail or dict(
+            pid=None,
+            exe=None,
+            reason="identity_unverified" if pri[1] is None else "identity_changed",
+        )
     perf = None
     traffic = None
     trigger = False
@@ -411,6 +572,7 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
             o,
             legacy=legacy,
             devices=devices,
+            v30=v30,
         )
         pri[3] = mem["passed"]
         details["memory_convergence"] = mem
@@ -658,6 +820,15 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
                 p.get("scope") == "decision_commit" for p in proof
             )
         if tid == "GB13":
+            converged = "converged" in matched
+            if not legacy and not v30:
+                expected_ranks = set(range(max(2, len(devices))))
+                converged = (
+                    ranks["converged"] == expected_ranks
+                    and (ranks["rank_active"] | ranks["rank_failed"]) == expected_ranks
+                    and "recovery_unverified" not in matched
+                )
+                mechanism &= converged
             mechanism &= bool(ranks["rank_active"] - ranks["rank_failed"]) and bool(
                 ranks["rank_failed"] - ranks["rank_active"]
             )
@@ -727,10 +898,39 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
                     o["proof"],
                     requests,
                     max(1, len(devices)),
+                    v30=v30,
                 )
             if reason:
                 mechanism = trigger = False
-                details["execution"] = dict(status="UNVERIFIED", reason=reason)
+                execution = details["execution"] = dict(
+                    status="UNVERIFIED", reason=reason
+                )
+                missing = [
+                    dict(stage=stage, rank=rank)
+                    for stage in ("arm", "active", "restored")
+                    for rank in range(max(1, len(devices)))
+                    if not any(s == stage and p.get("rank") == rank for s, p in records)
+                ]
+                missing_scopes = [
+                    dict(rank=rank, scope=scope)
+                    for rank in range(max(1, len(devices)))
+                    for scope in o["proof"]
+                    if scope not in rank_scopes.get(rank, ())
+                ]
+                if not v30 and (missing or missing_scopes):
+                    execution.update(
+                        code="MISSING_EXECUTION_EVIDENCE",
+                        responsible_component="observer_contract",
+                        missing_units=missing,
+                        missing_scopes=missing_scopes,
+                    )
+                elif not v30 and reason == "candidate survived rollback":
+                    execution["candidate_residual"] = any(
+                        stage == "restored"
+                        and type(p.get("candidate_hits")) is int
+                        and p["candidate_hits"] > 0
+                        for stage, p in records
+                    )
                 if any(
                     ack.get(tx, ({}, 0))[0].get("status") == "applied" for tx in ops
                 ):
@@ -776,7 +976,7 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
                 ranks["rank_active"] - ranks["rank_failed"]
                 and ranks["rank_failed"] - ranks["rank_active"]
             )
-            if trigger and "converged" not in matched:
+            if trigger and not converged:
                 errors.append("partial activation without convergence")
                 failed_check = True
             if matched & {"bank_pollution", "reuse_pollution", "pending_change"}:
@@ -860,6 +1060,8 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
         )
     ):
         status = "UNVERIFIED"
+    if not legacy and not v30:
+        details["diagnostics"] = diagnostics(tid, groups, sub, ack, details)
     return dict(
         verdict=status,
         PRI=results,
@@ -896,6 +1098,7 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=()):
 
 
 def score(m, groups):
+    version = spec.scoring_version(m)
     s = m["submission"]["value"]
     tasks = m["task"]["value"]
     rows = {}
@@ -920,7 +1123,8 @@ def score(m, groups):
                 groups[tid],
                 s["mode"],
                 m["target"]["value"]["profile"],
-                legacy=spec.legacy_journal(m),
+                legacy=version == "2",
+                v30=version == "3.0",
                 devices=m["target"]["value"]["devices"],
             )
             if tid in groups
@@ -928,6 +1132,9 @@ def score(m, groups):
                 verdict="FAIL" if supported else "UNSUPPORTED", SFS=[], triggered=False
             )
         )
+        if tid not in groups and version == "3.1":
+            row["diagnostics"] = diagnostics(tid, {}, {}, {}, {})
+            row["diagnostics"]["execution"] = "NO_EXECUTION"
         rows[tid] = row
         ok = row["verdict"] == "PASS"
         passed += ok and positive

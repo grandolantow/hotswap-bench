@@ -291,6 +291,21 @@ def v3_cases():
         [dict(members=[dict(host, device_mb={"0": 42})])] * 4,
         [dict(members=[host])] * 4,
     )
+    allocator_only = [
+        dict(
+            cycle=c,
+            checkpoint=k,
+            members=[host],
+            allocated_mb={"0": 1},
+            reserved_mb={"0": 2},
+        )
+        for c in "ABC"
+        for k in ("before_apply", "after_bench", "after_rollback", "after_quiesce")
+    ]
+    require(
+        observer.converged(allocator_only, limits) is None,
+        "V3-X14 allocator-only evidence must remain unverified",
+    )
     for i, kind, good, changes in [
         (
             15,

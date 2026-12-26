@@ -17,6 +17,3 @@ if __name__ == "__main__":
                     lab.request_ids["A" if lab.stage == "active" else "restoreA"]
                 )
             print(spec.dump(row))
-        if lab.stage == "active":
-            lab.emit("graph_replay", 1)
-            lab.emit("python_control", 1)

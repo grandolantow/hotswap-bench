@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,7 +156,7 @@ def render_task_md(task):
 def validate():
     catalog = read(ROOT / "catalog.json")
     files = {
-        str(p.relative_to(ROOT)): sha(p.read_bytes())
+        p.relative_to(ROOT).as_posix(): sha(p.read_bytes())
         for d in ("tasks", "fixtures", "workloads")
         for p in (ROOT / d).rglob("*.json*")
         if p.relative_to(ROOT).parts[:2]
@@ -193,10 +194,22 @@ def validate():
         require(len(v["clean_A"]) == len(v["restored_A"]) == 3 and not v["committed"])
 
 
+def script_command(path):
+    return [sys.executable, str(path)] if str(path).endswith(".py") else [str(path)]
+
+
 def legacy_journal(manifest):
     version = manifest.get("schema_version", 2)
     require(version in (2, "2.1", "2.2", 3, "3", "3.0"), "unknown journal schema")
     return version in (2, "2.1", "2.2")
+
+
+def scoring_version(manifest):
+    if legacy_journal(manifest):
+        return "2"
+    version = manifest.get("scoring_version", "3.0")
+    require(version in ("3.0", "3.1"), "unknown scoring version")
+    return version
 
 
 def lock(run, ts, target, submission, pack):
@@ -215,6 +228,7 @@ def lock(run, ts, target, submission, pack):
     (run / "workload.lock.jsonl").write_bytes(raw)
     m = dict(
         schema_version=3,
+        scoring_version="3.1",
         run_id=run.name,
         selected_tasks=selected,
         pack=pack,

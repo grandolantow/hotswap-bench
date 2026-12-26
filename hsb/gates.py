@@ -29,13 +29,14 @@ def workload(rows, expected):
     )
 
 
-def execution(op, records, scopes, required, requests, world):
+def execution(op, records, scopes, required, requests, world, *, v30=False):
     """Arm pins expected candidate and Base binaries before submission.
 
     The frozen GB04/07 workload has one target and one replay bucket.
     Each counter window is a delta, never a sum across votes or ranks.
     """
     units = {}
+    bindings = {}
     workers = set()
     devices = set()
     for stage, p in records:
@@ -102,6 +103,15 @@ def execution(op, records, scopes, required, requests, world):
                 or p["request_id"] not in requests[phase]
             ):
                 return "missing inference hits"
+            if not v30:
+                binding = (p["request_id"], p.get("batch_id"), p.get("batch"))
+                if bindings.setdefault(phase, binding) != binding:
+                    return "inconsistent rank request binding"
+                if "snapshot_replays" in p and (
+                    not count(p["snapshot_replays"])
+                    or p["graph_replays"] != p["snapshot_replays"]
+                ):
+                    return "contradictory graph replays"
             if (
                 not p["graph_replays"]
                 or p["decode_python_calls_delta"]

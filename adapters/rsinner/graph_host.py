@@ -37,6 +37,9 @@ class Extension:
         from rsinner.aclgraph import GraphExtension
 
         result = GraphExtension.rsi_graph(self, op, *args, **kwargs)
+        if op == "snapshot" or (op == "group" and args[0] == "abort"):
+            banks = self._rsi_graph.banks
+            result.update(banks=len(banks), bank_ids=list(banks))
         if op == "install_group":
             runner = self.model_runner
             runner.sampler = BoundSampler(self._rsi_graph, runner.sampler)
@@ -82,6 +85,11 @@ class Host:
         if d.get("op") == "health":
             return dict(ok=True)
         if d.get("op") == "infer":
+            # Optional instrumented replicas bind dispatch before generation.
+            # Plain GraphReplica has no independent binary or request witness.
+            bind = getattr(self.link, "bind_request_id", None)
+            if bind is not None and "request_id" in d:
+                bind(d["request_id"])
             tokens = self.generate(d["prompt"], 1, d["max_tokens"], d["seed"])[0]
             return dict(ok=True, token_ids=tokens, finish_reason="length")
         tx = d["tx_id"]
@@ -194,6 +202,7 @@ def engine():
                         buckets=b["buckets"],
                         reserved=b["reserved"],
                         banks=b["banks"],
+                        **({"bank_ids": b["bank_ids"]} if "bank_ids" in b else {}),
                     )
                 )
             samples.append(dict(batch=n, ranks=ranks, tokens=tokens))

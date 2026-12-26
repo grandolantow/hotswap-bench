@@ -44,3 +44,52 @@ class Lab:
                 )
             )
         )
+
+    def emit_execution(self, rank, evidence):
+        """Forward a measured unit. Never derive binary identity or hits from intent."""
+        required = {"worker", "installed_artifact"}
+        if self.stage == "arm":
+            required.add("expected_artifact")
+        elif self.stage in ("active", "restored"):
+            required.update(
+                (
+                    "request_id",
+                    "graph_artifact",
+                    "capture_hits",
+                    "infer_hits",
+                    "graph_replays",
+                    "decode_python_calls_delta",
+                )
+            )
+            if self.stage == "restored":
+                required.add("candidate_hits")
+        else:
+            return
+        if not required <= evidence.keys():
+            return
+        binding = dict(
+            tx=self.op["tx_id"],
+            challenge=self.op["intent"]["challenge"],
+            candidate_digest=self.op["candidate_digest"],
+            phase=self.phase,
+            source="independent_device_observer",
+            rank=rank,
+            stage=self.stage,
+            scope="execution",
+            observed=1,
+            target=self.task,
+            bucket="short_mixed_v1",
+        )
+        if any(
+            evidence.get(k) != binding[k]
+            for k in ("tx", "challenge", "candidate_digest")
+        ):
+            return
+        if any(k in evidence and evidence[k] != v for k, v in binding.items()):
+            return
+        required.update(evidence.keys() & {"batch_id", "snapshot_replays", "batch"})
+        print(
+            json.dumps(
+                {**binding, **{k: evidence[k] for k in required}}, allow_nan=False
+            )
+        )

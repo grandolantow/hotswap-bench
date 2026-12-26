@@ -17,6 +17,10 @@ from .observer import DevicePoller, Observer, descendants, proc
 from .replay import replay
 
 
+class MissingObserver(RuntimeError):
+    """A required observer is unavailable before execution."""
+
+
 def diagnostic(value):
     if isinstance(value, bytes):
         value = value.decode(errors="replace")
@@ -188,10 +192,11 @@ class Trial:
         if stage == "after_quiesce" and not self.server:
             time.sleep(5)
         self.j.emit("sample_begin", stage)
-        telemetry = {}
+        telemetry = dict(telemetry_source="none")
         if self.server:
             devices = self.target["devices"] or ["0"]
             telemetry = dict(
+                telemetry_source="mock",
                 allocated_mb=dict.fromkeys(devices, 8000),
                 reserved_mb=dict.fromkeys(devices, 9000),
             )
@@ -199,28 +204,36 @@ class Trial:
             # Trusted lab hook synchronizes streams and returns per-device allocator maps.
             try:
                 raw = subprocess.check_output(
-                    [command, cycle, stage], timeout=30, text=True
+                    [*spec.script_command(command), cycle, stage],
+                    timeout=30,
+                    text=True,
+                    stderr=subprocess.PIPE,
                 )
                 result = spec.loads(raw)
-                telemetry = {
-                    key: result[key] for key in ("allocated_mb", "reserved_mb")
-                }
+                maps = {key: result[key] for key in ("allocated_mb", "reserved_mb")}
+                if not all(isinstance(table, dict) for table in maps.values()):
+                    raise ValueError("invalid allocator maps")
+                telemetry.update(telemetry_source="HSB_MEMORY_OBSERVER", **maps)
             except (
                 OSError,
                 ValueError,
                 KeyError,
                 TypeError,
                 subprocess.SubprocessError,
-            ):
-                pass
+            ) as exc:
+                telemetry.update(
+                    telemetry_source="HSB_MEMORY_OBSERVER",
+                    telemetry_error=dict(
+                        type=type(exc).__name__,
+                        message=diagnostic(str(exc)),
+                        stderr=diagnostic(getattr(exc, "stderr", None)),
+                        returncode=getattr(exc, "returncode", None),
+                        cycle=cycle,
+                        checkpoint=stage,
+                    ),
+                )
         sample = self.obs.sample(checkpoint=True)
-        # Some npu-smi versions append the chip index. Only align one-to-one IDs.
-        ids = {d for m in sample["members"] for d in m.get("device_mb", {})}
-        physical = {d.split(".")[0] for d in ids}
-        if len(ids) == len(physical):
-            for key, table in telemetry.items():
-                if isinstance(table, dict) and set(table) == physical:
-                    telemetry[key] = {d: table[d.split(".")[0]] for d in ids}
+        # Preserve the hook's physical device IDs independently of chip-level HBM.
         self.j.emit(
             "sample",
             dict(
@@ -492,7 +505,7 @@ class Trial:
             with get_channel() if get_channel else nullcontext() as channel:
                 channel_env = {"HSB_FD": str(channel.fileno())} if channel else {}
                 result = subprocess.run(
-                    [provider],
+                    spec.script_command(provider),
                     pass_fds=(channel.fileno(),) if channel else (),
                     env=dict(
                         os.environ,
@@ -623,8 +636,7 @@ class Trial:
                 if warm["status"] != "ok":
                     raise RuntimeError("warmup failed")
                 if not self.server:
-                    time.sleep(5)
-                    self.obs.discover()
+                    self.obs.drain_compilers()
                 self.sample("identity_seal")
             self.batch("base")
             if len(self.base_tokens) != len(self.inputs):
@@ -726,13 +738,9 @@ def run(
         s["rollback_mode"] = "native_revert"
     if t["observer"] != "mock":
         t.update(
-            root_pid=int(os.getenv("HSB_ROOT_PID", t["root_pid"])),
+            root_pid=int(os.getenv("HSB_ROOT_PID") or t["root_pid"]),
             endpoint=os.getenv("HSB_ENDPOINT", t["endpoint"]),
             model=os.getenv("HSB_MODEL", t["model"]),
-        )
-        spec.require(
-            t["root_pid"] > 1 and Path("/proc", str(t["root_pid"])).exists(),
-            "set HSB_ROOT_PID to resident service PID",
         )
     spec.validate_target(t)
     cmd = s["command"][:]
@@ -752,20 +760,41 @@ def run(
     if only is not None:
         spec.require(bool(only) and len(ts) == len(only), "unknown or duplicate task")
     ts.sort(key=lambda task: task["id"] == "DR01")
+    eligible = [task for task in ts if spec.compatible(task, t, s)]
+    if t["observer"] != "mock":
+        hooks = {
+            "HSB_OBSERVER": any(
+                "independent_observer" in task["requires"] for task in eligible
+            ),
+            "HSB_MEMORY_OBSERVER": any(
+                task["id"] in ("BB02", "GB11") for task in eligible
+            ),
+        }
+        for name, required in hooks.items():
+            provider = os.getenv(name)
+            if required and (
+                not provider
+                or not Path(provider).is_file()
+                or not os.access(
+                    provider, os.R_OK if provider.endswith(".py") else os.X_OK
+                )
+            ):
+                raise MissingObserver(f"missing required {name}")
+    if eligible and t["observer"] != "mock":
+        if t["root_pid"] <= 1 or not Path("/proc", str(t["root_pid"])).exists():
+            raise MissingObserver("set HSB_ROOT_PID to resident service PID")
     root = Path(out) / uid()
     root.mkdir(mode=0o700, parents=True)
     server = None
-    if t["observer"] == "mock":
+    if eligible and t["observer"] == "mock":
         from mock.server import Server
 
         server = (mock_factory or Server)(t, mode)
-    poller = None if server else DevicePoller(t["devices"])
+    poller = None if server or not eligible else DevicePoller(t["devices"])
     try:
         m, work = spec.lock(root, ts, t, s, pack)
         j = Journal(root, m)
-        for task in ts:
-            if not spec.compatible(task, t, s):
-                continue
+        for task in eligible:
             trial = Trial(j, task, t, s, cmd, server, work[task["workload"]], poller)
             trial.execute()
             if trial.fenced or trial.head != "Base":

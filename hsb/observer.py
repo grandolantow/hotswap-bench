@@ -58,13 +58,20 @@ _poll = threading.local()
 
 def npu(devices):
     """Select a supported command once per polling thread."""
-    modes = getattr(_poll, "modes", ("proc", "info", "chip"))
-    for mode in modes:
+    requested = set(map(str, devices))
+    best = {}, []
+    coverage = 0
+    for mode in dict.fromkeys((*getattr(_poll, "modes", ()), "proc", "info", "chip")):
         usage, raw = _query(devices, mode)
-        if raw and (mode == "info" or len(raw) == len(devices)):
+        if not usage:
+            continue
+        found = {key.split(".")[0] for table in usage.values() for key in table}
+        if requested <= found:
             _poll.modes = (mode,)
             return usage, raw
-    return {}, []
+        if len(requested & found) > coverage:
+            best, coverage = (usage, raw), len(requested & found)
+    return best
 
 
 def _query(devices, mode):
@@ -89,28 +96,75 @@ def _query(devices, mode):
             continue
         raw.append(s)
         cur_dev = str(args[args.index("-i") + 1]) if "-i" in args else None
+        pid = cpid = chip = None
         for line in s.splitlines():
-            m_dev = re.search(r"NPU ID\s*:\s*(\d+)", line)
-            if m_dev:
-                cur_dev = m_dev.group(1)
-                continue
-            m_pm = re.search(
-                r"Process id\s*:\s*(\d+).*?Process memory\(MB\)\s*:\s*(\d+)", line
+            dev = re.search(r"NPU\s+ID\s*:\s*(\d+)", line, re.I)
+            if dev:
+                cur_dev, pid, cpid, chip = dev[1], None, None, None
+            chip_id = re.search(r"Chip\s+ID\s*:\s*(\d+)", line, re.I)
+            if chip_id:
+                chip = chip_id[1]
+            cproc = re.search(r"Process\s+id\s+in\s+container\s*:\s*(\d+)", line, re.I)
+            if cproc:
+                cpid = int(cproc[1])
+            elif re.search(r"(?:Process\s*ID|PID)\s*:\s*(\d+)", line, re.I):
+                process = re.search(r"(?:Process\s*ID|PID)\s*:\s*(\d+)", line, re.I)
+                pid = int(process[1])
+            memory = re.search(
+                r"Process\s+Memory(?:\s+Usage)?\s*(?:\(\s*Mi?B\s*\))?\s*:\s*(\d+)",
+                line,
+                re.I,
             )
-            if m_pm and cur_dev is not None:
-                p, mb = m_pm.groups()
-                usage.setdefault(int(p), {})[cur_dev] = int(mb)
-                continue
-            m2 = re.search(r"\|\s*(\d+)\s+(\d+)\s*\|\s*(\d+)\s*\|[^|]*\|\s*(\d+)", line)
-            if m2:
-                d_id, c_id, p, mb = m2.groups()
-                usage.setdefault(int(p), {})[d_id + "." + c_id] = int(mb)
-                continue
-            m1 = re.search(r"\|\s*(\d+)\s*\|\s*(\d+)\s*\|[^|]*\|\s*(\d+)\s*\|", line)
-            if m1:
-                d_id, p, mb = m1.groups()
-                usage.setdefault(int(p), {})[d_id] = int(mb)
+            if memory and pid is not None and cur_dev is not None:
+                key = cur_dev if chip is None else f"{cur_dev}.{chip}"
+                usage.setdefault(pid, {})[key] = int(memory[1])
+                if cpid is not None:
+                    usage.setdefault(("container", cpid), {})[key] = int(memory[1])
+                pid = cpid = None
+            row = re.search(
+                r"\|\s*(\d+)(?:\s+(\d+))?\s*\|\s*(\d+)\s*\|[^|]*\|\s*(\d+)\s*(?:Mi?B)?\s*\|(?:\s*(\d+|NA)\s*\|)?",
+                line,
+                re.I,
+            )
+            if row:
+                device, row_chip, process_id, mb, container_id = row.groups()
+                key = device if row_chip is None else f"{device}.{row_chip}"
+                usage.setdefault(int(process_id), {})[key] = int(mb)
+                if container_id and container_id.isdecimal():
+                    usage.setdefault(("container", int(container_id)), {})[key] = int(
+                        mb
+                    )
     return usage, raw
+
+
+def outer_pid(pid):
+    try:
+        status = (P / str(pid) / "status").read_text()
+        match = re.search(r"^NSpid:\s*(\d+)", status, re.M)
+        if match:
+            return int(match[1])
+    except OSError:
+        pass
+    return pid
+
+
+def no_device_fds(pid):
+    try:
+        directory = P / str(pid) / "fd"
+        for fd in directory.iterdir():
+            try:
+                link = os.readlink(fd)
+            except FileNotFoundError:
+                if not directory.is_dir():
+                    return False
+                continue
+            if link.startswith(
+                ("/dev/davinci", "/dev/devmm_svm", "/dev/hisi_hdc", "/dev/nvidia")
+            ):
+                return False
+    except OSError:
+        return False
+    return True
 
 
 def sockets(pids, endpoint=None):
@@ -226,7 +280,7 @@ class Observer:
         pids = descendants(self.target["root_pid"])
         self.discovery = (
             pids,
-            sockets(pids, self.target["endpoint"]),
+            sockets(pids),
             time.monotonic_ns(),
         )
 
@@ -243,7 +297,6 @@ class Observer:
 
     def sample(self, *, checkpoint=False):
         with self.lock:
-            time_ns = time.monotonic_ns()
             connections = []
             discovery_ns = None
             if self.server:
@@ -254,6 +307,7 @@ class Observer:
                 if self.discovery is None:
                     raise RuntimeError("Linux observer unavailable")
                 pids, connections, discovery_ns = self.discovery
+            time_ns = time.monotonic_ns()
             devices, raw_device, last = (
                 self.poller.snapshot if self.poller else ({}, [], 0)
             )
@@ -262,19 +316,18 @@ class Observer:
                 last = time.monotonic_ns()
             rows = []
             for pid in pids:
-                if hasattr(os, "pidfd_open") and pid not in self.opened:
+                if (
+                    not self.server
+                    and hasattr(os, "pidfd_open")
+                    and pid not in self.opened
+                ):
                     try:
                         fd = os.pidfd_open(pid)
                         self.sel.register(fd, selectors.EVENT_READ, pid)
                         self.opened.add(pid)
                     except OSError:
                         pass
-                if P.is_dir():
-                    try:
-                        r = proc(pid, devices.get(pid, {}))
-                    except OSError:
-                        continue
-                elif self.server:
+                if self.server:
                     r = dict(
                         host_pid=pid,
                         host_boot_id=None,
@@ -287,23 +340,31 @@ class Observer:
                         rss=info["rss"],
                         fd=info["fd"],
                     )
-                else:
-                    raise RuntimeError("Linux observer unavailable")
-                if self.server:
                     r["exec_epoch"] = state.epoch
                     if "rss_override" in info:
                         r["rss"] = info["rss_override"]
                     if "device_mb" in info:
                         r["device_mb"] = info["device_mb"]
-                if not self.server and r.get("exe_identity", [None])[-1] in COMPILERS:
-                    r["compiler_verified"] = compiler_file(r["exe_identity"])
-                    # The ordinary poller can be ten seconds stale. Confirm ownership
-                    # in the helper window, once for all compiler PIDs in this sample.
-                    if last < discovery_ns:
-                        devices, raw_device = npu(self.target["devices"])
-                        last = time.monotonic_ns()
+                else:
+                    try:
+                        has_container = any(
+                            isinstance(k, tuple) and k[0] == "container"
+                            for k in devices
+                        )
+                        if has_container:
+                            usage = devices.get(("container", pid), {})
+                        else:
+                            host = outer_pid(pid)
+                            usage = devices.get(host, {})
+                        # Namespace-local PIDs can collide with unrelated host entries.
+                        clear_fds = no_device_fds(pid) if usage else None
+                        r = proc(pid, {} if clear_fds else usage)
+                    except OSError:
+                        continue
+                if not self.server and compiler(r):
+                    r["compiler_verified"] = compiler_file(r["exe_identity"], pid)
                     r["device_checked"] = (
-                        bool(raw_device and devices) and pid not in devices
+                        clear_fds if clear_fds is not None else no_device_fds(pid)
                     )
                     r["socket_owner"] = any(c[0] == pid for c in connections)
                 rows.append(r)
@@ -339,13 +400,26 @@ class Observer:
                 device_sample_ns=last,
                 observer_capabilities=dict(
                     pidfd=bool(self.opened),
-                    proc=P.is_dir(),
+                    proc=not self.server and P.is_dir(),
                     exec_trace=self.trace is not None,
                     device=bool(devices),
                     socketpair=bool(self.server and not self.server.listener),
                 ),
                 weight_residency="UNVERIFIED",
             )
+
+    def drain_compilers(self, timeout=30):
+        """Keep observations for replay, including helpers still alive at timeout."""
+        deadline = time.monotonic() + timeout
+        while True:
+            self.discover()
+            sample = self.sample()
+            self.samples.append(sample)
+            if not any(compiler(m) or m.get("state") == "Z" for m in sample["members"]):
+                return
+            if time.monotonic() >= deadline:
+                return
+            self.stop.wait(0.1)
 
     def close(self):
         if self.stop.is_set():
@@ -362,12 +436,48 @@ class Observer:
             os.close(self.trace)
 
 
-COMPILERS = {"/usr/bin/clang-17", "/usr/bin/clang"}
+COMPILERS = {
+    "collect2",
+    "lto-wrapper",
+    "lld",
+    "ld.bfd",
+    "ld.gold",
+    "bishengir-compile",
+    "bishengir-opt",
+    "gcc",
+    "g++",
+    "cc1",
+    "cc1plus",
+    "ld",
+    "ld.lld",
+    "as",
+    "llc",
+    "opt",
+    "bisheng",
+    "ccec",
+    "atc",
+}
 
 
-def compiler_file(identity):
+def compiler(member):
+    exe = member.get("exe_identity")
+    if not isinstance(exe, list) or len(exe) != 3 or not isinstance(exe[-1], str):
+        return False
+    path = Path(exe[-1])
+    if ".." in path.parts or not exe[-1].startswith(("/usr/", "/bin/", "/opt/")):
+        return False
+    return path.name in COMPILERS or bool(
+        re.fullmatch(
+            r"clang(?:\+\+|-cpp)?(?:-[0-9.]+)?|(?:[\w-]+-)?(?:gcc|g\+\+|ld(?:\.bfd|\.gold|\.lld)?|lld|as|bisheng|ccec)(?:-[0-9.]+)?",
+            path.name,
+        )
+    )
+
+
+def compiler_file(identity, pid=None):
+    target = P / str(pid) / "exe" if pid is not None else identity[-1]
     try:
-        st = os.stat(identity[-1])
+        st = os.stat(target)
         return (
             [st.st_dev, st.st_ino] == identity[:2]
             and st.st_uid == 0
@@ -377,50 +487,71 @@ def compiler_file(identity):
         return False
 
 
-def separate_helpers(samples):
+def separate_helpers(samples, detail=None, *, v30=False):
     """Only remove accounted, short-lived compiler children, never sealed workers."""
     base = {m["host_pid"] for m in samples[0]["members"]}
     children = {}
     clean = []
+
+    def reject(pid, reason):
+        if detail is not None:
+            detail.update(pid=pid, exe=executables.get(pid), reason=reason)
+        return None
+
+    executables = {}
     for s in samples:
         rows = []
-        for m in s["members"]:
-            pid = m["host_pid"]
+        by_pid = {m["host_pid"]: m for m in s["members"]}
+        if len(by_pid) != len(s["members"]):
+            return reject(None, "duplicate_pid")
+        for pid, m in by_pid.items():
             if pid in base:
                 rows.append(m)
                 continue
+            if m.get("state") == "Z":
+                if (
+                    v30
+                    or pid not in children
+                    or s.get("phase") == "identity_seal"
+                    or s is samples[-1]
+                    or m.get("proc_stat_starttime") != children[pid][0][0]
+                ):
+                    return reject(pid, "zombie")
+                continue
             exe = m.get("exe_identity")
+            executables[pid] = exe[-1] if isinstance(exe, list) and exe else exe
+            if not compiler(m) or m.get("compiler_verified") is not True:
+                return reject(pid, "unverified_compiler")
+            if v30 and exe[-1] not in ("/usr/bin/clang", "/usr/bin/clang-17"):
+                return reject(pid, "unverified_compiler")
+            parent = m.get("parent_pid")
+            for _ in range(1 if v30 else 8):
+                if parent in base:
+                    break
+                parent = by_pid.get(parent, {}).get("parent_pid")
+            else:
+                return reject(pid, "untrusted_parent_chain")
             if (
-                not isinstance(exe, list)
-                or not exe
-                or exe[-1] not in COMPILERS
-                or m.get("compiler_verified") is not True
-                or m.get("parent_pid") not in base
-                or m.get("state") == "Z"
-                or m.get("device_checked") is not True
+                m.get("device_checked") is not True
                 or m.get("device_ownership")
                 or m.get("device_mb")
-                or m.get("socket_owner") is not False
-                or any(row[0] == pid for row in s.get("listeners") or [])
             ):
-                return None
+                return reject(pid, "device_owned_or_unverified")
+            if m.get("socket_owner") is not False or any(
+                row[0] == pid for row in s.get("listeners") or []
+            ):
+                return reject(pid, "socket_owned")
             key = (m.get("proc_stat_starttime"), exe)
             if pid in children and children[pid][0] != key:
-                return None
+                return reject(pid, "helper_generation_changed")
             children.setdefault(pid, (key, s["sample_ns"]))
+            if len(children) > 64:
+                return reject(pid, "helper_count_limit")
+            if s.get("phase") == "identity_seal" or s is samples[-1]:
+                return reject(pid, "helper_not_drained")
         clean.append(dict(s, members=rows))
     if not children:
         return clean
-    if any(
-        s.get("phase") == "identity_seal"
-        and any(m["host_pid"] in children for m in s["members"])
-        for s in samples
-    ):
-        return None
-    if len(children) > 64 or any(
-        m["host_pid"] in children for m in samples[-1]["members"]
-    ):
-        return None
     exited = set()
     for s in clean:
         lines = []
@@ -432,22 +563,24 @@ def separate_helpers(samples):
             child = int(pid[1])
             if "sched_process_exec:" in line:
                 if "filename=" + children[child][0][1][-1] not in line.split():
-                    return None
+                    return reject(child, "helper_exec_changed")
             elif "sched_process_exit:" in line:
                 exited.add(child)
             else:
                 lines.append(line)
         s["trace"] = lines
         exited.update(s.get("exits", []))
-        if any(
-            s["sample_ns"] - start > 5_000_000_000 and p not in exited
-            for p, (_, start) in children.items()
-        ):
-            return None
-    return clean if children.keys() <= exited else None
+        for pid, (_, start) in children.items():
+            if (
+                s["sample_ns"] - start > (5 if v30 else 30) * 1_000_000_000
+                and pid not in exited
+            ):
+                return reject(pid, "helper_timeout")
+    missing = children.keys() - exited
+    return reject(min(missing), "exit_unverified") if missing else clean
 
 
-def identity(samples, contract, *, legacy=False):
+def identity(samples, contract, *, legacy=False, detail=None, v30=False):
     def group(s):
         return [
             {
@@ -475,7 +608,7 @@ def identity(samples, contract, *, legacy=False):
             return False
         return group(first) != group(last)
     if contract == "resident" and not legacy:
-        samples = separate_helpers(samples)
+        samples = separate_helpers(samples, detail, v30=v30)
         if not samples:
             return False
         seals = [s for s in samples if s.get("phase") == "identity_seal"]
@@ -503,14 +636,36 @@ def identity(samples, contract, *, legacy=False):
             return False
     base_pids = {r["host_pid"] for r in samples[0]["members"]}
     if contract == "resident":
-        if any(
-            "sched_process_exec:" in line or "sched_process_exit:" in line
-            for s in samples
-            for line in s.get("trace", [])
-        ):
-            return False
-        if any(set(s.get("exits") or []) & base_pids for s in samples):
-            return False
+        for sample in samples:
+            for line in sample.get("trace", []):
+                if "sched_process_exec:" in line or "sched_process_exit:" in line:
+                    if detail is not None:
+                        match = re.search(r"\bpid=(\d+)", line)
+                        filename = re.search(r"\bfilename=(\S+)", line)
+                        detail.update(
+                            pid=int(match[1]) if match else None,
+                            exe=filename[1] if filename else None,
+                            reason="unexpected_exec"
+                            if "sched_process_exec:" in line
+                            else "unexpected_exit",
+                        )
+                    return False
+        for s in samples:
+            exited = set(s.get("exits") or []) & base_pids
+            if exited:
+                if detail is not None:
+                    pid = min(exited)
+                    exe = next(
+                        m.get("exe_identity")
+                        for m in samples[0]["members"]
+                        if m["host_pid"] == pid
+                    )
+                    detail.update(
+                        pid=pid,
+                        exe=exe[-1] if isinstance(exe, list) and exe else exe,
+                        reason="worker_exit",
+                    )
+                return False
         if samples[0].get("listeners") == []:
             return None
         if any(s.get("listeners") != samples[0].get("listeners") for s in samples):
@@ -528,11 +683,24 @@ def identity(samples, contract, *, legacy=False):
         ]
         if known and any(row != known[0] for row in known):
             return False
-        return all(
-            group(s) == group(samples[0] if legacy else anchor)
-            and not (set(s.get("exits") or []) & base_pids)
-            for s in samples
-        )
+        expected = group(samples[0] if legacy else anchor)
+        for s in samples:
+            if group(s) != expected:
+                if detail is not None:
+                    actual = group(s)
+                    changed = next((r for r in actual if r not in expected), None)
+                    if not changed:
+                        changed = next(
+                            (r for r in expected if r not in actual), expected[0]
+                        )
+                    exe = changed.get("exe_identity")
+                    detail.update(
+                        pid=changed["host_pid"],
+                        exe=exe[-1] if isinstance(exe, list) and exe else exe,
+                        reason="worker_identity_changed",
+                    )
+                return False
+        return True
     if contract == "elastic":
         anchor = group(samples[0])[0]
         return all(anchor in group(s) for s in samples) and len(
@@ -541,7 +709,7 @@ def identity(samples, contract, *, legacy=False):
     return group(samples[-1]) != group(samples[0])
 
 
-def converged_report(samples, limits, *, legacy=False, devices=()):
+def converged_report(samples, limits, *, legacy=False, devices=(), v30=False):
     unknown = dict(status="unverified", reason="insufficient_checkpoints")
     device = dict(status="unverified", reason="no_device_telemetry")
     extra = {}
@@ -552,9 +720,27 @@ def converged_report(samples, limits, *, legacy=False, devices=()):
             for k in ("before_apply", "after_bench", "after_rollback", "after_quiesce")
         ]
         if [(s.get("cycle"), s.get("checkpoint")) for s in samples] != expected:
+            if v30:
+                return dict(
+                    passed=None,
+                    status="UNVERIFIED",
+                    fd=unknown,
+                    rss_kib=unknown,
+                    device_mb=device,
+                )
             return dict(
                 passed=None,
                 status="UNVERIFIED",
+                device_telemetry_source="none",
+                missing_telemetry=[
+                    dict(cycle=i, checkpoint=k, device=d, metric="checkpoint")
+                    for i, k in expected
+                    if not any(
+                        s.get("cycle") == i and s.get("checkpoint") == k
+                        for s in samples
+                    )
+                    for d in (devices or [None])
+                ],
                 fd=unknown,
                 rss_kib=unknown,
                 device_mb=device,
@@ -573,10 +759,16 @@ def converged_report(samples, limits, *, legacy=False, devices=()):
             fd=unknown,
             rss_kib=unknown,
             device_mb=device,
-            **({} if legacy else {"status": "UNVERIFIED"}),
+            **(
+                {}
+                if legacy
+                else {"status": "UNVERIFIED"}
+                if v30
+                else {"status": "UNVERIFIED", "device_telemetry_source": "none"}
+            ),
         )
 
-    def measure(totals, cap, slope_cap, divisor=None):
+    def measure(totals, cap, slope_cap, divisor=None, floor=0, *, device_metric=False):
         base, *restores = totals
         net = restores[-1] - base
         peak = max(0, max(restores) - base)
@@ -585,8 +777,10 @@ def converged_report(samples, limits, *, legacy=False, devices=()):
         reason = None
         if net > cap or peak > cap:
             reason = "net_positive_growth"
-        elif all(d > 0 for d in deltas):
+        elif all(d > 0 for d in deltas) and (legacy or v30 or net > floor):
             reason = "monotonic_growth"
+        elif device_metric and all(d > 0 for d in deltas):
+            reason = "sub_floor_monotonic_growth"
         elif (
             all(d >= 0 for d in deltas[1:]) and growth > slope_cap
             if legacy
@@ -594,7 +788,7 @@ def converged_report(samples, limits, *, legacy=False, devices=()):
         ):
             reason = "cycle_drift_slope"
         report = dict(
-            passed=reason is None,
+            passed=None if reason == "sub_floor_monotonic_growth" else reason is None,
             reason=reason,
             net_delta=net,
             peak_pos_delta=peak,
@@ -607,74 +801,155 @@ def converged_report(samples, limits, *, legacy=False, devices=()):
     def totals(key):
         return [sum(m[key] for m in s["members"]) for s in samples]
 
-    fd = measure(totals("fd"), limits["fd_growth"], limits["fd_growth"])
+    fd = measure(
+        totals("fd"),
+        limits["fd_growth"],
+        limits["fd_growth"],
+        floor=limits.get("fd_monotonic_floor", 1),
+    )
     cap = limits["rss_growth_kib"]
-    rss = measure(totals("rss"), cap, limits.get("rss_cycle_drift_kib", cap // 2), 1024)
+    rss = measure(
+        totals("rss"),
+        cap,
+        limits.get("rss_cycle_drift_kib", cap // 2),
+        1024,
+        limits.get("rss_monotonic_floor_kib", 1024),
+    )
     if not legacy:
 
         def usage(s):
             result = {}
+            invalid = set()
             for m in s["members"]:
                 table = m.get("device_mb", {})
-                if (
-                    not isinstance(table, dict)
-                    or not set(m.get("device_ownership", ())) <= table.keys()
-                ):
+                if not isinstance(table, dict):
                     return {}
+                invalid.update(set(m.get("device_ownership", ())) - table.keys())
                 for d, v in table.items():
                     if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
-                        return {}
-                    result[d] = result.get(d, 0) + v
+                        invalid.add(d)
+                    else:
+                        result[d] = result.get(d, 0) + v
+            if invalid and v30:
+                return {}
+            for d in invalid:
+                result[d] = None
             return result
 
         readings = [usage(s) for s in all_samples]
-        if extra and all(readings):
-            extra["peak_device_mb"] = max(sum(d.values()) for d in readings)
-        ids = set(readings[0])
-        complete = bool(ids) and all(set(r) == ids for r in readings)
-        if devices:
-            complete &= {d.split(".")[0] for d in ids} == set(map(str, devices))
+        checkpoints = bool(extra)
         tables = {"device_mb": readings}
-        if extra:
+        if checkpoints:
             for key in ("allocated_mb", "reserved_mb"):
-                rows = [s.get(key, {}) for s in all_samples]
-                complete &= all(
-                    isinstance(r, dict)
-                    and set(r) == ids
-                    and all(
-                        type(v) in (int, float) and math.isfinite(v) and v >= 0
-                        for v in r.values()
-                    )
+                tables[key] = [s.get(key, {}) for s in all_samples]
+        expected = set(map(str, devices)) or {
+            d.split(".")[0]
+            for rows in tables.values()
+            for row in rows
+            if isinstance(row, dict)
+            for d in row
+            if isinstance(d, str)
+        }
+        missing, unexpected = [], set()
+        failed = not fd["passed"] or not rss["passed"]
+        uncertain = False
+        if (
+            checkpoints
+            and all(readings)
+            and all(None not in row.values() for row in readings)
+        ):
+            extra["peak_device_mb"] = max(sum(d.values()) for d in readings)
+        for key, rows in tables.items():
+            # HBM may be per chip (0.0, 0.1) while the allocator reports card 0.
+            ids = {
+                d for r in rows if isinstance(r, dict) for d in r if isinstance(d, str)
+            }
+            physical = {d.split(".")[0] for d in ids}
+            unexpected.update(physical - expected)
+            ids.update(expected - physical)
+            reports = {}
+            for d in sorted(ids) or [None]:
+                values = []
+                for s, r in zip(all_samples, rows):
+                    v = r.get(d) if isinstance(r, dict) else None
+                    if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
+                        missing.append(
+                            dict(
+                                cycle=s.get("cycle"),
+                                checkpoint=s.get("checkpoint"),
+                                device=d,
+                                metric=key,
+                                error=s.get("telemetry_error"),
+                            )
+                        )
+                        v = None
+                    values.append(v)
+                if checkpoints:
+                    values = [values[0], *values[3::4]]
+                if None in values:
+                    continue
+                reports[d] = measure(
+                    values,
+                    limits.get("device_growth_mb", 256),
+                    limits.get("device_cycle_drift_mb", 128),
+                    1,
+                    limits.get("device_monotonic_floor_mb", 8),
+                    device_metric=True,
+                )
+                failed |= reports[d]["passed"] is False
+                uncertain |= reports[d]["passed"] is None
+            if key == "device_mb" and reports:
+                worst = min(
+                    reports.values(),
+                    key=lambda v: (False, None, True).index(v["passed"]),
+                )
+                device = dict(worst, per_device=reports)
+            elif key != "device_mb":
+                extra[key] = reports
+        if v30:
+            # 3.0 required identical keys in all three tables and evaluated
+            # device growth only after the entire grid was complete.
+            if (
+                missing
+                or unexpected
+                or any(
+                    not isinstance(r, dict) or set(r) != set(readings[0])
+                    for rows in tables.values()
                     for r in rows
                 )
-                tables[key] = rows
-        passed = fd["passed"] and rss["passed"]
-        if complete:
-            for key, rows in tables.items():
-                if extra:
-                    rows = [rows[0], *rows[3::4]]
-                reports = {
-                    d: measure(
-                        [r[d] for r in rows],
-                        limits.get("device_growth_mb", 256),
-                        limits.get("device_cycle_drift_mb", 128),
-                        1,
-                    )
-                    for d in sorted(ids)
-                }
-                passed &= all(r["passed"] for r in reports.values())
-                if key == "device_mb":
-                    device = dict(
-                        next(
-                            (v for v in reports.values() if not v["passed"]),
-                            next(iter(reports.values())),
-                        ),
-                        per_device=reports,
-                    )
-                else:
-                    extra[key] = reports
-        elif passed:
-            passed = None
+            ):
+                device = dict(status="unverified", reason="no_device_telemetry")
+                extra.pop("allocated_mb", None)
+                extra.pop("reserved_mb", None)
+                failed = not fd["passed"] or not rss["passed"]
+                uncertain = True
+        else:
+            sources = []
+            if any(readings):
+                sources.append("npu-smi")
+            if any(
+                r
+                for k, rows in tables.items()
+                if k != "device_mb"
+                for r in rows
+                if isinstance(r, dict)
+            ):
+                sources.append("HSB_MEMORY_OBSERVER")
+            extra["device_telemetry_source"] = (
+                "mock"
+                if sources
+                and all(s.get("telemetry_source") == "mock" for s in all_samples)
+                else "+".join(sources) or "none"
+            )
+            if uncertain:
+                extra["uncertainty_reason"] = "sub_floor_monotonic_growth"
+            if unexpected:
+                extra["unexpected_devices"] = sorted(unexpected)
+            if missing:
+                extra["missing_telemetry"] = missing
+        passed = (
+            False if failed else None if uncertain or missing or unexpected else True
+        )
         return dict(
             passed=passed,
             status={True: "PASS", False: "FAIL", None: "UNVERIFIED"}[passed],

@@ -63,6 +63,7 @@ def decode(raw, stream=False, serial=False):
 
 
 def infer(target, row, phase, channel=None, scheduled=None):
+    request_id = os.urandom(12).hex()
     serial = target["transport"] == "resident_serial"
     stream = row["stream"] and not serial
     start = clock()
@@ -74,7 +75,11 @@ def infer(target, row, phase, channel=None, scheduled=None):
     http_status = None
     try:
         if serial:
-            raw = unix(target["endpoint"], dict(row, op="infer"), channel)
+            raw = unix(
+                target["endpoint"],
+                dict(row, op="infer", request_id=request_id),
+                channel,
+            )
             first = last = clock()
         else:
             u = urlsplit(target["endpoint"])
@@ -114,7 +119,10 @@ def infer(target, row, phase, channel=None, scheduled=None):
                     data.pop("ignore_eos", None)
                     data.pop("repetition_penalty", None)
                 conn.request(
-                    "POST", u.path, dump(data), {"Content-Type": "application/json"}
+                    "POST",
+                    u.path,
+                    dump(data),
+                    {"Content-Type": "application/json", "X-Request-ID": request_id},
                 )
                 res = conn.getresponse()
                 http_status = res.status
@@ -154,7 +162,7 @@ def infer(target, row, phase, channel=None, scheduled=None):
         output = []
         finish = None
     return dict(
-        request_id=os.urandom(12).hex(),
+        request_id=request_id,
         phase=phase,
         input=row,
         scheduled_ns=scheduled or start,

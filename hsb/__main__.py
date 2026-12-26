@@ -8,8 +8,8 @@ import sys
 import subprocess
 
 from . import metrics8, quickstart, spec, v3_catalog
-from .replay import replay
-from .runner import run
+from .replay import exit_code, replay
+from .runner import MissingObserver, run
 from .selftest import selftest
 
 PACKS = {
@@ -154,6 +154,7 @@ def main():
     a = s.add_parser("replay")
     a.add_argument("run_dir")
     a.add_argument("--root-digest")
+    a.add_argument("--require-pass", action="store_true")
     args = p.parse_args()
     if args.action == "validate":
         quickstart.validate(args.v2_only)
@@ -178,18 +179,42 @@ def main():
         )
         print(path)
         print(spec.dump(card))
+        return exit_code(card)
     else:
-        print(spec.dump(replay(args.run_dir, args.root_digest)))
+        card = replay(args.run_dir, args.root_digest)
+        print(spec.dump(card))
+        return exit_code(card, require_pass=args.require_pass)
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
+    except MissingObserver as exc:
+        print(
+            spec.dump(
+                dict(
+                    status="MISSING_OBSERVER_CAPABILITY",
+                    reason=str(exc),
+                    integrity_verified=False,
+                    execution_complete=False,
+                    pack_passed=False,
+                    Zero_SFS_veto=False,
+                    certifiable=False,
+                )
+            ),
+            file=sys.stderr,
+        )
+        sys.exit(3)
     except (
         ValueError,
+        TypeError,
+        IndexError,
+        AttributeError,
+        OverflowError,
         OSError,
         KeyError,
         RuntimeError,
         subprocess.SubprocessError,
     ) as exc:
-        sys.exit(f"FAIL: {exc}")
+        print(f"FAIL: {exc}", file=sys.stderr)
+        sys.exit(2)

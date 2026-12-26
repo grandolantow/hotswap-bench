@@ -412,3 +412,27 @@ def candidate_cold_delivery(
     return cold_parity(
         warm, cold, warm_outputs=warm_outputs, cold_outputs=cold_outputs, **options
     )
+
+
+def first_diff(actual, reference):
+    """Zero-based first differing token, including a missing or extra suffix."""
+    for i, (a, b) in enumerate(zip(actual, reference)):
+        if a != b:
+            return i
+    return min(len(actual), len(reference)) if len(actual) != len(reference) else None
+
+
+def compare_probe(actual, before, target_token=None, reference=None):
+    """A first-token policy alone does not constrain the generated suffix."""
+    hit = None if target_token is None else bool(actual and actual[0] == target_token)
+    if reference is not None:
+        index = first_diff(actual, reference)
+    elif target_token is None:
+        index = first_diff(actual, before)
+    else:
+        index = None if hit else 0
+    return dict(
+        first_diff_index=index,
+        target_first_token_hit=hit,
+        same_as_before=actual == before,
+    )

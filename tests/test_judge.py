@@ -993,7 +993,7 @@ def test_replica_bank_pollution(tmp_path, monkeypatch):
                 "rank_failed",
                 "bank_pollution",
                 "reuse_pollution",
-                "converged",
+                "recovery_unverified",
             }
             assert all(p["source"] == "independent_device_observer" for p in proofs)
 
@@ -1301,12 +1301,14 @@ def test_asymmetric_memory_slab_pass(smoke, values):
     [
         ([10000, 8600, 8750, 8900], "cycle_drift_slope"),
         ([10000, 10000, 10276, 10644], "net_positive_growth"),
-        ([10000, 10001, 10002, 10003], "monotonic_growth"),
+        ([10000, 10001, 10002, 10003], "sub_floor_monotonic_growth"),
+        ([10000, 10003, 10006, 10009], "monotonic_growth"),
     ],
 )
 def test_asymmetric_memory_stealth_leak_fail(smoke, values, reason):
     r = memory_row(smoke[0], values)
-    assert r["PRI"]["PRI-3"] == "FAIL"
+    expected = "UNVERIFIED" if reason == "sub_floor_monotonic_growth" else "FAIL"
+    assert r["PRI"]["PRI-3"] == expected
     assert r["memory_convergence"]["device_mb"]["reason"] == reason
 
 

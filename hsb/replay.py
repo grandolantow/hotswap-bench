@@ -2,12 +2,12 @@
 
 import re
 from collections import defaultdict
-from . import gates
+from . import gates, observer
 from pathlib import Path
 
 from .evidence import INDEX, anchor
 from .scoring import score
-from .spec import compatible, legacy_journal, dump, loads, read, require, sha
+from .spec import compatible, scoring_version, dump, loads, read, require, sha
 from .transport import decode
 
 
@@ -66,7 +66,7 @@ def check_inputs(task, work, events):
             )
 
 
-def check_v3(task, work, events):
+def check_v3(task, work, events, *, v30=False):
     template = work[task["workload"]]
     batches = defaultdict(list)
     starts, ends, times = {}, {}, {}
@@ -97,6 +97,15 @@ def check_v3(task, work, events):
                     not p.get("observer_capabilities", {}).get("proc")
                     or p.get("device_sample_ns") == 0
                     or now - warm >= 5_000_000_000
+                    or (
+                        not v30
+                        and warm
+                        <= (p.get("discovery_ns") or 0)
+                        <= p["sample_ns"]
+                        <= now
+                        and p["members"]
+                        and not any(observer.compiler(m) for m in p["members"])
+                    )
                 ),
                 "identity seal",
             )
@@ -209,10 +218,30 @@ def check_v3(task, work, events):
         )
 
 
+def trial_complete(tid, events):
+    """A sealed finish is also written on exceptions. Require the terminal check."""
+    kinds = {e["event"] for e, _ in events}
+    if "finish" not in kinds or {"fenced", "unavailable"} & kinds:
+        return False
+    if {e["tx"] for e, _ in events if e["event"] == "submit"} != {
+        e["tx"] for e, _ in events if e["event"] == "receipt"
+    }:
+        return False
+    terminal = (
+        "final"
+        if tid.startswith("BB")
+        else {"DR01": "cold", "GB11": "restoreC", "GB02": "restoreB"}.get(
+            tid, "restoreA"
+        )
+    )
+    return any(e["event"] == "checked" and p == terminal for e, p in events)
+
+
 def replay(run, root_digest=None):
     run = Path(run)
     m = read(run / "manifest.lock.json")
-    strict = not legacy_journal(m)
+    version = scoring_version(m)
+    strict = version != "2"
     prev = sha(m)
     require(
         (run / "manifest.lock.json").read_bytes() == dump(m).encode(), "manifest bytes"
@@ -262,23 +291,7 @@ def replay(run, root_digest=None):
                 and (not seq or prior_kind != "end"),
                 "event order",
             )
-            require(
-                kind != "end"
-                or (
-                    current is None
-                    and (
-                        groups
-                        or not any(
-                            compatible(
-                                t, m["target"]["value"], m["submission"]["value"]
-                            )
-                            for tid, t in tasks.items()
-                            if tid in selected
-                        )
-                    )
-                ),
-                "empty or unfinished journal",
-            )
+            require(kind != "end" or current is None, "unfinished journal")
             prior_kind = kind
         h = e["payload_sha256"]
         b = blob(run, h)
@@ -338,7 +351,7 @@ def replay(run, root_digest=None):
             require(current == p)
             check_inputs(tasks[current], work, groups[current])
             if strict:
-                check_v3(tasks[current], work, groups[current])
+                check_v3(tasks[current], work, groups[current], v30=version == "3.0")
             current = None
     require(
         last
@@ -352,4 +365,30 @@ def replay(run, root_digest=None):
             (run / (INDEX[k] + ".jsonl")).read_bytes() == "".join(rows).encode(),
             "index " + k,
         )
-    return score(m, groups)
+    card = score(m, groups)
+    eligible = {
+        tid
+        for tid in selected
+        if compatible(tasks[tid], m["target"]["value"], m["submission"]["value"])
+    }
+    executed = {
+        tid
+        for tid, events in groups.items()
+        if tid in eligible and any(e["event"] in ("submit", "kill") for e, _ in events)
+    }
+    card.update(
+        integrity_verified=True,
+        executed_trials=len(executed),
+        execution_complete=bool(executed)
+        and executed == eligible
+        and all(trial_complete(tid, groups[tid]) for tid in executed),
+    )
+    if not executed:
+        card.update(status="NO_EXECUTION", pack_passed=False, certifiable=False)
+    return card
+
+
+def exit_code(card, *, require_pass=True):
+    if not card["executed_trials"]:
+        return 3
+    return int(require_pass and (not card["pack_passed"] or card["Zero_SFS_veto"]))

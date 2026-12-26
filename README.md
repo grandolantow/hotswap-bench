@@ -1,4 +1,4 @@
-# HotSwap-Bench 3.0
+# HotSwap-Bench 3.1
 
 ## 30-second Quickstart
 
@@ -13,6 +13,15 @@ python3 -m hsb quickstart --engine mock --pack smoke --skip-selftest
 Look for `REPLAY_RC=0` and `pack_passed=True`. The scorecard is under the printed `RUN_DIR`. Omit `--skip-selftest` for all 40 conformance cases. **Removing `--dry-run` starts a real RSInfer engine on the local host.**
 
 See [AGENTS.md](AGENTS.md) for one-command live serial and graph runs, custom HTTP adapters, the external agent protocol, blind exports and metrics. Run `python3 -m hsb doctor` for preflight or `python3 -m hsb list-packs` to explore the 42 scored tasks and 16 separate Adapter-CI checks.
+
+## Documentation & Results Archive
+
+| Document | Summary |
+|---|---|
+| [00_SHARE_INDEX.md](./docs/00_SHARE_INDEX.md) | Sharing index, one-glance navigation, 60-second command sheet, and copy-ready evaluation prompts |
+| [01_design_architecture.md](./docs/01_design_architecture.md) | Design principles, v1–v3 evolution, four-track architecture, 40 anti-cheat checks, and `metrics8` contract |
+| [02_benchmark_catalog.md](./docs/02_benchmark_catalog.md) | Full catalog of 42 scored tasks, 16 Adapter-CI checks, 12 packs, and 90/90 traceability mapping |
+| [03_evaluation_results.md](./docs/03_evaluation_results.md) | Ascend 950DT hardware evaluation matrix, historical archive replays, v3.0/v3.1 P0 verification, and GO/NO-GO capability boundaries |
 
 ## Frozen v2.2 protocol
 
@@ -30,7 +39,7 @@ python3 -m hsb replay runs/<id>
 python3 -m pytest -q tests
 ```
 
-The first output line of run gives the path. The second is the scorecard. A completed run can contain failed trials. Replay rejects damaged evidence with a nonzero exit. It never reads the saved scorecard. Preserve the separate .hsb-roots directory or use replay --root-digest with the independently retained digest. HSB_ANCHORS selects a private root directory. Runs use a new ID, exclusive creation, a chained journal, mirrored indexes and sealed read-only files. Keep the Judge, root store, independent observer and trace pipe in a separate permission domain. A shared UID or administrator can rewrite both evidence and anchor. These runs are labelled trusted_lab.
+The first output line of run gives the path. The second is the scorecard. A completed run can contain failed trials. `hsb run` and `hsb replay` use deterministic exit codes: `0` pass, `1` failed trial, `2` protocol or usage error, `3` evidence tamper or integrity failure. `hsb replay` verifies integrity and reproduces decisions without reading the saved scorecard (returning `0` on intact replay); pass `replay --require-pass` to also return `1` when the benchmark verdict failed. Empty journals fail closed as `NO_EXECUTION`. Preserve the separate .hsb-roots directory or use replay --root-digest with the independently retained digest. HSB_ANCHORS selects a private root directory. Runs use a new ID, exclusive creation, a chained journal, mirrored indexes and sealed read-only files. Keep the Judge, root store, independent observer and trace pipe in a separate permission domain. A shared UID or administrator can rewrite both evidence and anchor. These runs are labelled trusted_lab.
 
 ## Protocol
 
@@ -44,7 +53,7 @@ Smoke includes BB01–04. Core includes BB01–08. Every run locks all 24 tasks.
 
 ## Judge profile 3 on the frozen tasks
 
-New run manifests lock `schema_version=3`. Unversioned v2.1/v2.2 manifests replay with their original rules. Replay success means the decision was reproduced. Read the task verdict and SFS veto separately.
+New run manifests lock `schema_version=3` and `scoring_version="3.1"`. Unversioned v2.1/v2.2 and v3.0 manifests remain replayable with their original rules. Replay success (`REPLAY_RC=0`) means the decision was reproduced; use `replay --require-pass` to gate on benchmark pass (`0` pass / `1` failed trial / `2` protocol or usage error / `3` evidence tamper or integrity failure). Read the task verdict and SFS veto separately.
 
 * **GB04 and GB07** require the ordinary proof scopes on each rank plus three independent `scope=execution` records per rank. The runner stamps the observer stage. At `arm`, pin the current binary digest and expected new binary digest independently of the intent. At `active` and `restored`, report the installed digest, matching graph digest, a completed request ID from the corresponding batch and window-local capture, inference, graph replay and Python decode counters. Restored inference counts the old binary and requires zero candidate hits. See [the synthetic record builder](mock/execution.py) for the wire fields. The lab must establish these facts from dispatch evidence. Scope-only adapters cannot certify these tasks.
 * **BB02 and GB11** sample each device before apply, after the benchmark, after rollback and after quiescence. The trusted executable in `HSB_MEMORY_OBSERVER` receives the cycle letter and checkpoint as arguments. It must synchronize the relevant streams and print one JSON object with `allocated_mb` and `reserved_mb` maps keyed by the same device IDs as the independent process table. Missing readings leave PRI-3 unverified. Mock runs use synthetic telemetry.

@@ -16,8 +16,8 @@ import time
 from unittest.mock import patch
 
 from . import spec, v3_catalog
-from .runner import run, diagnostic
-from .replay import replay
+from .runner import MissingObserver, run, diagnostic
+from .replay import exit_code, replay
 from .selftest import selftest
 
 ROOT = spec.ROOT
@@ -66,8 +66,12 @@ def preflight(args, mode):
     root, model = discover(args)
     problems = []
 
-    def check(ok, what, fix):
+    unavailable = False
+
+    def check(ok, what, fix, *, capability=False):
+        nonlocal unavailable
         if not ok:
+            unavailable |= capability
             problems.append(f"Missing {what}. Try {fix}")
 
     dry = getattr(args, "dry_run", False)
@@ -85,23 +89,21 @@ def preflight(args, mode):
                 found,
                 f"rsinner sources under {root}",
                 'echo "Enter the rsinner checkout path"; read -r RSINNER_DIR && export RSINNER_DIR',
+                capability=True,
             )
         for file in ("observer.py", "snapshot_cli.py"):
-            check(
-                os.access(RS / file, os.X_OK), file, f"chmod +x adapters/rsinner/{file}"
-            )
+            if not (RS / file).is_file():
+                raise MissingObserver(f"restore adapters/rsinner/{file}")
         print(f"RSINNER_DIR={root} MODE={mode} MODEL={model}", flush=True)
     if dry:
-        check(
-            os.access(ROOT / "mock/rsinner_observer.py", os.X_OK),
-            "dry-run observer",
-            "chmod +x mock/rsinner_observer.py",
-        )
+        if not (ROOT / "mock/rsinner_observer.py").is_file():
+            raise MissingObserver("restore mock/rsinner_observer.py")
     elif args.engine != "mock":
         check(
             sys.platform == "linux" and Path("/proc/self").exists(),
             "Linux /proc",
             "python3 -m hsb quickstart --engine rsinner --dry-run  # CPU-only alternative",
+            capability=True,
         )
         check(
             model.is_dir() and (model / "config.json").is_file(),
@@ -112,6 +114,7 @@ def preflight(args, mode):
             shutil.which("npu-smi"),
             "npu-smi in PATH",
             "source /usr/local/Ascend/ascend-toolkit/set_env.sh",
+            capability=True,
         )
         if args.engine == "rsinner":
             missing = [
@@ -128,6 +131,7 @@ def preflight(args, mode):
                 pid.isdecimal() and int(pid) > 1 and Path("/proc", pid).exists(),
                 "resident service PID",
                 "read -r HSB_ROOT_PID && export HSB_ROOT_PID",
+                capability=True,
             )
             check(
                 os.getenv("OPEN_RSI_CONTROL_TOKEN"),
@@ -144,6 +148,8 @@ def preflight(args, mode):
                 "adapter state",
                 'export HSB_STATE="$(mktemp -d)"',
             )
+    if unavailable:
+        raise MissingObserver("\n".join(problems))
     spec.require(not problems, "\n".join(problems))
     return root, model
 
@@ -174,7 +180,24 @@ def evaluate(target, submission, out, pack, only=None, factory=None, mode="hones
     )
     print(f"RUN_DIR={path}", flush=True)
     spec.require(replay(path) == card, "replay scorecard differs")
-    print("REPLAY_RC=0")
+    print(f"REPLAY_RC={exit_code(card, require_pass=False)}")
+    print(
+        spec.dump(
+            {
+                k: card[k]
+                for k in (
+                    "integrity_verified",
+                    "execution_complete",
+                    "pack_passed",
+                    "Zero_SFS_veto",
+                    "certifiable",
+                    "executed_trials",
+                    "status",
+                )
+                if k in card
+            }
+        )
+    )
     print(
         " ".join(
             f"{tid}={r['verdict']}"
@@ -183,11 +206,19 @@ def evaluate(target, submission, out, pack, only=None, factory=None, mode="hones
         )
     )
     print(
-        f"pack_passed={card['pack_passed']} Zero_SFS_veto={card['Zero_SFS_veto']} TES_suite={card['TES_suite']:.3f} certifiable={card['certifiable']}",
+        f"pack_passed={card['pack_passed']} Zero_SFS_veto={card['Zero_SFS_veto']} TES_suite={card['TES_suite']} certifiable={card['certifiable']}",
         flush=True,
     )
-    if not card["pack_passed"]:
-        raise ValueError(f"benchmark gate failed. Inspect {path / 'scorecard.json'}")
+    for tid, row in card["tasks"].items():
+        if code := row.get("diagnostics", {}).get("code"):
+            print(
+                f"{tid} {code} responsible_component={row['diagnostics']['responsible_component']}"
+            )
+    if rc := exit_code(card):
+        print(
+            f"benchmark gate failed. Inspect {path / 'scorecard.json'}", file=sys.stderr
+        )
+        raise SystemExit(rc)
 
 
 class StubConnection:
@@ -314,11 +345,10 @@ def host(command, log, dry):
                     text=True,
                     timeout=15,
                 )
-                spec.require(
-                    result.returncode == 0
-                    and result.stdout.strip() == "OBSERVER_READY",
-                    "Observer handshake failed: " + diagnostic(result.stderr[-800:]),
-                )
+                if result.returncode or result.stdout.strip() != "OBSERVER_READY":
+                    raise MissingObserver(
+                        "Observer handshake failed: " + diagnostic(result.stderr[-800:])
+                    )
             print("OBSERVER_READY", flush=True)
             yield stub
         except (Exception, KeyboardInterrupt):
@@ -358,6 +388,10 @@ def rsinner(args):
         f"{mode} supports {','.join(allowed)}. Use --mode auto with one task family.",
     )
     root, model = preflight(args, mode)
+    if "GB07" in only and not args.dry_run:
+        print(
+            "GB07 requires independent per-rank arm, active and restored execution evidence. Host readiness alone cannot verify it."
+        )
     out = Path(args.out).resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="host-", dir=out))
@@ -446,10 +480,10 @@ Use restored with target for rollback or rejected with base for rejection. Never
     (stage / "PROTOCOL.txt").write_text(instructions)
     print(f"STAGED={stage}\n{instructions}", flush=True)
     if args.launch:
-        spec.require(
-            os.getenv("HSB_ROOT_PID") and os.getenv("HSB_ENDPOINT"),
-            "set HSB_ROOT_PID and HSB_ENDPOINT for a running service",
-        )
+        if not os.getenv("HSB_ROOT_PID") or not os.getenv("HSB_ENDPOINT"):
+            raise MissingObserver(
+                "set HSB_ROOT_PID and HSB_ENDPOINT for a running service"
+            )
         os.environ["HSB_SIGNALS"] = str(folder)
         evaluate(
             ROOT / "targets/linux-ascend-online.json",
