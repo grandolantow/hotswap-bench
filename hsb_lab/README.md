@@ -52,9 +52,19 @@ python3 -m hsb_lab run runs/custom --engines engines.json --timeout 120
 
 ## 真机串行采样器对拍
 
-`python3 -m hsb_lab.live` 从评测端连接已启动的 Unix socket 服务，使用与 `adapters.rsinner.serial_host.Owner` 兼容的协议。这条赛道有意改变目标首 Token，与上面的等价优化试验分开计分。命令不会启动服务、申请设备或替换服务器的驱动。
+`python3 -m hsb_lab.live` 通过 Unix socket 连接已启动的服务。任何实现下述协议的引擎都可以参加，无须修改评测代码。此赛道有意改变目标首 Token，与等价优化试验分开计分。命令不会启动服务或申请设备。
 
-准备私有的 `inputs.json`，顶层键为 `rsinner` 和 `rsinfer`，值分别记录模型、权重摘要、引擎提交、适配器摘要、精度、采样与缓存配置。由实验室核验实际部署与声明一致。以下命令使用同一个评测端目录和同一份计划。
+私有 `inputs.json` 的顶层键是自定义引擎 ID，可登记一个或多个实现。示例为 `{"engine-a":{"model":"example"},"other_backend.v2":{"model":"example"}}`。正式实验还应记录权重摘要、引擎提交、适配器摘要、精度、采样与缓存配置，由实验室核对实际部署。ID 用于文件命名，限 1–128 个 ASCII 字母、数字、点、下划线或连字符，以字母或数字开头，不能以点结尾或使用系统保留名，不允许仅大小写不同。初始化后只能选择密封计划中声明的 ID。
+
+每次请求使用独立连接，双向各发送一行 UTF-8 JSON。适配器在进程内保留当前版本，初始版本为 `Base`。
+
+| 操作 | 请求 | 成功响应 |
+|---|---|---|
+| 推理 | `op=infer`，携带 `prompt` 整数数组、`seed` 和 `max_tokens` | `ok=true`、`finish_reason=length` 及指定长度的 `token_ids` |
+| 更新 | `operation=apply`，携带 `tx_id`、`base`、`target` 和 `intent.token_id` | 回显 `tx_id`，`status=applied`，`version` 为目标版本 |
+| 回滚 | `operation=rollback`，携带相同事务字段，`intent` 为空对象 | 回显本次 `tx_id`，`status=restored`，`version` 为目标版本 |
+
+候选采样器仅对末位为 71 的输入改变首个生成 Token，末位为 72 的输入作为对照。应在真实推理路径实现候选，禁止适配器改写推理响应。失败时如实返回实际状态。
 
 ```sh
 umask 077
@@ -62,7 +72,7 @@ DIR=runs/paired
 mkdir -p "$DIR"
 PLAN=$(python3 -m hsb_lab.live "$DIR" --init inputs.json)
 printf '%s\n' "$PLAN"
-ENGINE=rsinner
+ENGINE=engine-a
 python3 -m hsb_lab.live "$DIR" --plan "$PLAN" --engine "$ENGINE" --mode hot --endpoint "$HOT_SOCKET"
 python3 -m hsb_lab.live "$DIR" --plan "$PLAN" --engine "$ENGINE" --mode coldA --endpoint "$COLD_A_SOCKET"
 python3 -m hsb_lab.live "$DIR" --plan "$PLAN" --engine "$ENGINE" --mode coldB --endpoint "$COLD_B_SOCKET"

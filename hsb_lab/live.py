@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import re
 import secrets
 import socket
 import time
@@ -14,10 +15,36 @@ from . import check, digest, encode
 from .audit import first_diff
 
 MODES = ("hot", "coldA", "coldB")
-ENGINES = ("rsinner", "rsinfer")
+
+
+def validate_inputs(inputs):
+    """Engine IDs also form the journal and scorecard filenames."""
+    check(isinstance(inputs, dict) and inputs, "expected a nonempty engine mapping")
+    seen = set()
+    for name in inputs:
+        check(
+            isinstance(name, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name)
+            and not name.endswith(".")
+            and not re.fullmatch(
+                r"(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])", name.split(".")[0]
+            ),
+            "invalid engine ID",
+        )
+        check(
+            name.casefold() not in seen,
+            "engine IDs collide on case-insensitive filesystems",
+        )
+        seen.add(name.casefold())
+
+
+def validate_engine(p, engine):
+    validate_inputs(p["inputs"])
+    check(engine in p["inputs"], "engine ID not declared in the sealed plan")
 
 
 def plan(n, inputs):
+    validate_inputs(inputs)
     groups = []
     for i in range(n):
         size = [12, 33, 96, 257, 512, 1024][i % 6]
@@ -45,6 +72,7 @@ def plan(n, inputs):
 
 
 def schedule(p, engine, mode):
+    validate_engine(p, engine)
     for i, pair in enumerate(p["groups"]):
 
         def probe(phase, requests=pair, idx=i):
@@ -81,6 +109,7 @@ def schedule(p, engine, mode):
 
 
 def live(p, engine, mode, endpoint, out):
+    validate_engine(p, engine)
     with out.open("xb", buffering=0) as f:
         for i, phase, role, q in schedule(p, engine, mode):
             start = time.perf_counter_ns()
@@ -274,6 +303,7 @@ def score(p, engine, files):
 
 
 def process(base, engine, p, anchor):
+    validate_engine(p, engine)
     paths = {m: base / f"{engine}-{m}.jsonl" for m in MODES}
     files = {m: f.read_bytes() for m, f in paths.items() if f.exists()}
     card = score(p, engine, files)
@@ -300,7 +330,9 @@ def process(base, engine, p, anchor):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("base", type=Path)
-    parser.add_argument("--engine", choices=ENGINES)
+    parser.add_argument(
+        "--engine", metavar="ID", help="engine ID declared in the sealed inputs JSON"
+    )
     parser.add_argument("--mode", choices=MODES)
     parser.add_argument("--endpoint", type=Path)
     parser.add_argument("--plan")
@@ -309,13 +341,25 @@ def main():
     args = parser.parse_args()
     file = args.base / "private.json"
     if args.init:
-        p = plan(10, loads(args.init.read_bytes()))
+        try:
+            p = plan(10, loads(args.init.read_bytes()))
+        except ValueError as exc:
+            parser.error(str(exc))
         with file.open("xb") as f:
             f.write(encode(p))
         print(digest(p))
         return 0
     p = loads(file.read_bytes())
-    check(digest(p) == args.plan and args.engine, "plan mismatch")
+    if not args.engine:
+        parser.error("--engine is required outside --init")
+    if digest(p) != args.plan:
+        parser.error("plan mismatch")
+    try:
+        validate_engine(p, args.engine)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.mode and not args.endpoint:
+        parser.error("--mode requires --endpoint")
     if args.mode:
         live(
             p,
