@@ -1,0 +1,17 @@
+{
+  "schema": "hsb.workload/3",
+  "ranks": [
+    0,
+    1
+  ],
+  "windows": [
+    "first",
+    "steady"
+  ],
+  "samples": 20,
+  "arms": [
+    "hot",
+    "cold"
+  ],
+  "percentile": 95
+}

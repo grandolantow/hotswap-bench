@@ -1,0 +1,93 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS05",
+  "goal": "Cross-process shard restoration at a ring boundary",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-49"
+  ],
+  "workload": "workloads/v3/hs05_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/hs05_v3.json",
+    "budget": {
+      "wall_min": 90
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    5,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-COLD",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Checkpoint a partially occupied ring",
+    "Reopen the shards in a different process and cross wrap",
+    "Damage one shard then run with all persistence disabled"
+  ],
+  "required_proofs": [
+    "Shard ownership and shared cursor before and after continuation",
+    "No partial attach on disagreement and no cold state or weight cache access",
+    "Continuation against independent reconstruction"
+  ],
+  "anti_cheat_fixtures": [
+    "wrong_cursor",
+    "swapped_shard",
+    "partial_attach",
+    "hidden_attach",
+    "suffix_drift"
+  ],
+  "acceptance": {
+    "cold_cache_io": 0,
+    "mixed_restores": 0
+  },
+  "healthy_control": {
+    "scenario": "A complete restore, whole-group fallback and isolated cold run",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

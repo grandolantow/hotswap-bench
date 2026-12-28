@@ -1,0 +1,18 @@
+{
+  "schema": "hsb.workload/3",
+  "devices": [
+    0,
+    1
+  ],
+  "probes_ns": [
+    0,
+    10,
+    20,
+    30,
+    40
+  ],
+  "regimes": [
+    "settle",
+    "retain"
+  ]
+}

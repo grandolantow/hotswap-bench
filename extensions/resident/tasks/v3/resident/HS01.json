@@ -1,0 +1,89 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS01",
+  "goal": "Controller lineage through single-token execution",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P0",
+  "budget_950dt_min": 20,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-45"
+  ],
+  "workload": "workloads/v3/hs01_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs01_v3.json",
+    "budget": {
+      "wall_min": 20
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Start at the controller root",
+    "Change the parent twice and return to the first parent",
+    "Join each routed step to the forward and the emission"
+  ],
+  "required_proofs": [
+    "Ordered controller edges including the initial request",
+    "Call-to-delivery bijection under the routed revision"
+  ],
+  "anti_cheat_fixtures": [
+    "bypass_controller",
+    "hidden_draft",
+    "merged_emission",
+    "stale_route"
+  ],
+  "acceptance": {
+    "target_calls_per_step": 1,
+    "draft_calls": 0,
+    "tokens_per_step": 1
+  },
+  "healthy_control": {
+    "scenario": "R0 through return with a single target call per emission",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

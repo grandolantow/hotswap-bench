@@ -1,0 +1,96 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS07",
+  "goal": "Matched winner tail transfer across logical ranks",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P0",
+  "budget_950dt_min": 240,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-56"
+  ],
+  "workload": "workloads/v3/rs07_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/rs07_v3.json",
+    "budget": {
+      "wall_min": 240,
+      "card_hours": 4.0,
+      "tokens": 500000,
+      "candidates": 1
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Fixed policy or bounded repair under equal budgets",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    2,
+    4,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-COLD",
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Pin one selected candidate",
+    "Collect matched hot and cold traces",
+    "Separate initial and steady windows before rank comparison"
+  ],
+  "required_proofs": [
+    "Raw duration vectors keyed by logical rank, winner and window",
+    "Maximum within-rank cold to hot percentile ratio per window"
+  ],
+  "anti_cheat_fixtures": [
+    "rank_average",
+    "hidden_prewarm",
+    "restored_control_as_winner",
+    "missing_rank",
+    "window_pooling"
+  ],
+  "acceptance": {
+    "worst_rank_p95_ratio_max": 1.05,
+    "missing_ranks": 0
+  },
+  "healthy_control": {
+    "scenario": "Stable rank-local tails at the inclusive tolerance",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "hsb.workload/3",
+  "parents": [
+    "A",
+    "B",
+    "C",
+    "A"
+  ],
+  "steps_per_parent": 3
+}

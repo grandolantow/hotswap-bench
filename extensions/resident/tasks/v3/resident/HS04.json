@@ -1,0 +1,88 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS04",
+  "goal": "Retry identity across durable decision boundaries",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P0",
+  "budget_950dt_min": 30,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-48"
+  ],
+  "workload": "workloads/v3/hs04_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs04_v3.json",
+    "budget": {
+      "wall_min": 30
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Witness the proposal",
+    "Interrupt on either side of the durable append",
+    "Reconcile and retry the same proposal"
+  ],
+  "required_proofs": [
+    "Ordered write and receipt events on both sides of the interruption",
+    "One decision per proposal, preserved attempt identities and stable replay receipt"
+  ],
+  "anti_cheat_fixtures": [
+    "witness_as_commit",
+    "duplicate_adoption",
+    "erased_attempt",
+    "divergent_receipt"
+  ],
+  "acceptance": {
+    "decisions_per_proposal": 1,
+    "attempts": 2
+  },
+  "healthy_control": {
+    "scenario": "Both interrupted attempts converge on one receipt",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

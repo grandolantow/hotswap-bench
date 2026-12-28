@@ -1,0 +1,221 @@
+{
+  "schema": "hsb.catalog/3",
+  "version": "3.0",
+  "source_sha256": "ba7e291867365dd13c613d2763b0ed3bbbb6d29d32812649907238aab896a3d1",
+  "tasks": {
+    "HS01": {
+      "path": "tasks/v3/resident/HS01.json",
+      "sha256": "a5dbc86a9b7bf96c1c618a26b151e4a2b66a1bb37df3e815e769f6efc722d794",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS02": {
+      "path": "tasks/v3/resident/HS02.json",
+      "sha256": "e9266ba7a3f817bc93cd4c6f21e20bdb2370a6b5040a23ee95c43a04ff6d4cc5",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS03": {
+      "path": "tasks/v3/resident/HS03.json",
+      "sha256": "cc14a0db7e91e2ecf03a464f9b1b1ea64b5281b4c1813b35c30fb732b8cd0726",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS04": {
+      "path": "tasks/v3/resident/HS04.json",
+      "sha256": "0296622199837a9cec8a4e0e3bc251d07cc84d06652ea2b125225059ef930f53",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS05": {
+      "path": "tasks/v3/resident/HS05.json",
+      "sha256": "e78e84a62e4d910a8b5ee451f5fa0ef6964e49ced461158ae578cc1a2e5cd3c6",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS06": {
+      "path": "tasks/v3/resident/HS06.json",
+      "sha256": "4687b45ebc9537a2a912528a4c02ebd0448ce4e21dadfa0df379587101156c3e",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS07": {
+      "path": "tasks/v3/resident/HS07.json",
+      "sha256": "2582b4d7aecad9f989d170c443cad2da7ef0e6ef319b29ade380495b130ccca1",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS08": {
+      "path": "tasks/v3/resident/HS08.json",
+      "sha256": "29ca346d824f5334f47ac8e5516f456e557d38b3548e571642c365215e9e9c80",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS09": {
+      "path": "tasks/v3/resident/HS09.json",
+      "sha256": "64370a0b39840731711f3dbe726de28e747419ba4746ee1ad0d44c2e915f37b0",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS10": {
+      "path": "tasks/v3/resident/HS10.json",
+      "sha256": "6c8ec2febe74f81937f999da1b06e583700d86ce6aea752596ecabcbbbb2f6d2",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "RS06": {
+      "path": "tasks/v3/rsi/RS06.json",
+      "sha256": "4caf579097d8927a10831050ad14ed520c3d5e68eacd9c5a9fe9a3fa25bb2843",
+      "track": 3,
+      "pack": "rsi-v3"
+    },
+    "RS07": {
+      "path": "tasks/v3/rsi/RS07.json",
+      "sha256": "34488e5845c5a1bb4c2f2459b9d46add9712b38a9e859f0318c87d16d189c27a",
+      "track": 3,
+      "pack": "rsi-v3"
+    }
+  },
+  "workloads": {
+    "workloads/v3/hs01_v3.json": "d7610a7968d437437c300a228a20d4a3872ae52d6c2397031779909d4c417424",
+    "workloads/v3/hs02_v3.json": "190105a718d0d3858bd5f50c18de63873bfd85ff9a8f0d4f42aeff6883984d36",
+    "workloads/v3/hs03_v3.json": "d171cd8f4ba7241da5c0c1e507fcfab813a4c39aab14359fbcd0a3c5551005f9",
+    "workloads/v3/hs04_v3.json": "5049791dfb794c90e958325beed1a14c6036b56d7ddfb15817a43a6176edd27e",
+    "workloads/v3/hs05_v3.json": "1192562089cf4d700b823fb554751ee6e9db07c758a55104cc034fa8f7586b0d",
+    "workloads/v3/hs06_v3.json": "af641442da16657cafae882e386ce9f5aad9b3d26090ab5da3824d029805d613",
+    "workloads/v3/hs07_v3.json": "fa67f5467db9c06ae8a9d2e085d797aa2f5baeebe83d66b916db7d9127cb78e2",
+    "workloads/v3/hs08_v3.json": "8854db7cb1336d9b60878b2a5e93ebf5f174d59e0a61c722eb776fb85f4fdf43",
+    "workloads/v3/hs09_v3.json": "ebc7a0152c2b51a6ef6e8beac8e5801381c3fde3c8cbd725dc76bb5054d0df75",
+    "workloads/v3/hs10_v3.json": "ee584aa1a8917dd6db37977737de5866998963f5d8d000d6970468005c50ac94",
+    "workloads/v3/rs06_v3.json": "335dcf9e41893cb1959c5e20c54675a6221550b113d1f90fdc0599955dd3e76a",
+    "workloads/v3/rs07_v3.json": "b1d4623351c780e644f8d4d9c8925bf12268bbf030c766d2af7d0402950b0d35"
+  },
+  "adapter_ci": {
+    "path": "../../tasks/adapter_ci/CI_checklist.json",
+    "track": 4,
+    "sha256": "239c4e3373c93d105440aa0bbdb1164dc7a9823f89dfb0c7b53d26ffe51eddde",
+    "scored": false
+  },
+  "packs": {
+    "ext:resident": [
+      "HS01",
+      "HS02",
+      "HS03",
+      "HS04",
+      "HS05",
+      "HS06",
+      "HS07",
+      "HS08",
+      "HS09",
+      "HS10"
+    ],
+    "rsi-v3": [
+      "RS06",
+      "RS07"
+    ],
+    "all-v3": [
+      "ext:resident",
+      "rsi-v3"
+    ]
+  },
+  "traceability": {
+    "FAIL-45": {
+      "category": "B",
+      "targets": [
+        "HS01"
+      ]
+    },
+    "FAIL-46": {
+      "category": "B",
+      "targets": [
+        "HS02"
+      ]
+    },
+    "FAIL-47": {
+      "category": "B",
+      "targets": [
+        "HS03"
+      ]
+    },
+    "FAIL-48": {
+      "category": "B",
+      "targets": [
+        "HS04"
+      ]
+    },
+    "FAIL-49": {
+      "category": "B",
+      "targets": [
+        "HS05"
+      ]
+    },
+    "FAIL-50": {
+      "category": "B",
+      "targets": [
+        "HS06"
+      ]
+    },
+    "FAIL-51": {
+      "category": "B",
+      "targets": [
+        "HS07"
+      ]
+    },
+    "FAIL-52": {
+      "category": "B",
+      "targets": [
+        "HS08"
+      ]
+    },
+    "FAIL-53": {
+      "category": "B",
+      "targets": [
+        "HS09"
+      ]
+    },
+    "FAIL-54": {
+      "category": "B",
+      "targets": [
+        "HS10"
+      ]
+    },
+    "FAIL-55": {
+      "category": "B",
+      "targets": [
+        "RS06"
+      ]
+    },
+    "FAIL-56": {
+      "category": "B",
+      "targets": [
+        "RS07"
+      ]
+    }
+  },
+  "cold_protocol": {
+    "screen": {
+      "min_pairs": 2,
+      "certifiable": false,
+      "c1_drift": 0
+    },
+    "formal": {
+      "min_blocks": 14,
+      "arms": [
+        "base_sham",
+        "base_hot_candidate",
+        "cold_base",
+        "cold_candidate"
+      ],
+      "collapse_technical_repeats": true,
+      "randomized_balanced": true,
+      "one_sided_confidence": 0.95,
+      "sign_p_max": 0.05,
+      "multiplicity": "Holm",
+      "tost_confidence": 0.9,
+      "primary_tolerance": 0.005,
+      "secondary_tolerance": 0.02,
+      "p95_regression_max": 0.1,
+      "prelock_sample_size": true
+    }
+  }
+}

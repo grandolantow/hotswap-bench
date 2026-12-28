@@ -1,0 +1,22 @@
+{
+  "schema": "hsb.workload/3",
+  "versions": [
+    "A",
+    "B",
+    "A"
+  ],
+  "segments": [
+    "input",
+    "body",
+    "output"
+  ],
+  "steps": 6,
+  "ranks": [
+    0,
+    1
+  ],
+  "shape": [
+    16,
+    32
+  ]
+}

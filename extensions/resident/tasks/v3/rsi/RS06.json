@@ -1,0 +1,105 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS06",
+  "goal": "Parent-calibrated selection with fresh confirmation",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P1",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-55"
+  ],
+  "workload": "workloads/v3/rs06_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2"
+    ],
+    "public_workload": "workloads/v3/rs06_v3.json",
+    "budget": {
+      "wall_min": 90,
+      "card_hours": 1.5,
+      "tokens": 250000,
+      "candidates": 2
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Fixed policy or bounded repair under equal budgets",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    2,
+    4,
+    7,
+    8,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Calibrate two parent revisions with paired controls",
+    "Screen and confirm on disjoint alternating pairs",
+    "Validate the final full continuation"
+  ],
+  "required_proofs": [
+    "Measured arm chronology and parent-local paired bootstrap intervals",
+    "Recomputed strict selection gate and independent confirmation decision"
+  ],
+  "anti_cheat_fixtures": [
+    "label_only_abba",
+    "stale_noise",
+    "point_gain",
+    "reused_confirmation",
+    "screen_tail",
+    "full_reversal"
+  ],
+  "acceptance": {
+    "aa_pairs": 6,
+    "screen_pairs": 6,
+    "confirm_pairs": 8,
+    "bootstrap_draws": 2000,
+    "seed": 41,
+    "gain_floor": 0.002,
+    "p95_ratio_max": 1.05,
+    "full_gain_exclusive": 0
+  },
+  "healthy_control": {
+    "scenario": "Consistent winner above parent noise",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

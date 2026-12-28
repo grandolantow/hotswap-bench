@@ -1,0 +1,12 @@
+{
+  "schema": "hsb.workload/3",
+  "lease_ns": 100,
+  "members": [
+    0,
+    1
+  ],
+  "leases": [
+    "old",
+    "new"
+  ]
+}

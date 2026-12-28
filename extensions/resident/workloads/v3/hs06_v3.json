@@ -1,0 +1,14 @@
+{
+  "schema": "hsb.workload/3",
+  "parents": [
+    "A",
+    "B",
+    "A"
+  ],
+  "builds": [
+    "old",
+    "current",
+    "next"
+  ],
+  "symbol": "step"
+}

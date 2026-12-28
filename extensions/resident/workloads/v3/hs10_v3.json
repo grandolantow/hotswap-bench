@@ -1,0 +1,9 @@
+{
+  "schema": "hsb.workload/3",
+  "entry": "entry",
+  "edits": [
+    "none",
+    "unrelated",
+    "leaf"
+  ]
+}

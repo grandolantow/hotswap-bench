@@ -1,0 +1,19 @@
+{
+  "schema": "hsb.workload/3",
+  "parents": [
+    "P",
+    "Q"
+  ],
+  "order": [
+    "AB",
+    "BA"
+  ],
+  "samples_per_arm": 20,
+  "stages": [
+    "aa",
+    "screen",
+    "confirm",
+    "full"
+  ],
+  "full_samples_per_arm": 1023
+}

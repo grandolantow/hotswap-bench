@@ -1,0 +1,10 @@
+{
+  "schema": "hsb.workload/3",
+  "delivery_counts": [
+    9,
+    33,
+    1024
+  ],
+  "clock": "monotonic_ns",
+  "interrupt": "before_reduce"
+}

@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS08",
+  "goal": "Next-change admission after asymmetric rollback cleanup",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 50,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-52"
+  ],
+  "workload": "workloads/v3/hs08_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs08_v3.json",
+    "budget": {
+      "wall_min": 50
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Start after logical restoration",
+    "Delay one release and probe again",
+    "Retain one device until a rebuild"
+  ],
+  "required_proofs": [
+    "Per-device quiescence and release fences joined to each admission probe",
+    "First admissible next change under settling and timeout"
+  ],
+  "anti_cheat_fixtures": [
+    "aggregate_mask",
+    "early_ready",
+    "missing_device",
+    "forever_blocked",
+    "missed_rebuild"
+  ],
+  "acceptance": {
+    "first_safe_probe": true,
+    "timeout_ns": 30
+  },
+  "healthy_control": {
+    "scenario": "Admission resumes at the first jointly ready probe",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

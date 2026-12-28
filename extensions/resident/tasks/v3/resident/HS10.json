@@ -1,0 +1,89 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS10",
+  "goal": "Transitive invalidation of cached deployment credit",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P0",
+  "budget_950dt_min": 25,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2",
+    "T3"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-54"
+  ],
+  "workload": "workloads/v3/hs10_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2",
+      "T3"
+    ],
+    "public_workload": "workloads/v3/hs10_v3.json",
+    "budget": {
+      "wall_min": 25
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Freeze an independently enumerated import graph",
+    "Change only a reachable leaf",
+    "Compare both deployments with the initial receipt"
+  ],
+  "required_proofs": [
+    "Reachability from the scored entry at preflight and load",
+    "Invalidation on an indirect change and reuse across an unrelated edit"
+  ],
+  "anti_cheat_fixtures": [
+    "empty_manifest",
+    "alias_import",
+    "changed_library_same_source",
+    "unrelated_miss",
+    "stale_credit"
+  ],
+  "acceptance": {
+    "stale_credit": 0,
+    "unreachable_in_key": 0
+  },
+  "healthy_control": {
+    "scenario": "Reuse for unchanged dependencies and a miss for an indirect change",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

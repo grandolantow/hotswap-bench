@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS09",
+  "goal": "Ordered shortlist reuse across fused consumers",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 45,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-53"
+  ],
+  "workload": "workloads/v3/hs09_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs09_v3.json",
+    "budget": {
+      "wall_min": 45
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    5,
+    7,
+    8
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC"
+  ],
+  "steps": [
+    "Share one ordered selection across two consumers",
+    "Cross a partial final block and a tie",
+    "Repeat on independent holdouts after a version change"
+  ],
+  "required_proofs": [
+    "Ordered masked selection reconstructed from raw scores",
+    "Versioned producer and consumer identity per step including late continuation"
+  ],
+  "anti_cheat_fixtures": [
+    "tie_permutation",
+    "cached_shortlist",
+    "short_only",
+    "padded_lane",
+    "late_consumer"
+  ],
+  "acceptance": {
+    "holdouts_min": 3,
+    "ordered_id_errors": 0
+  },
+  "healthy_control": {
+    "scenario": "Tied and partial selections survive a long continuation",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

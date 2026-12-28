@@ -1,0 +1,8 @@
+{
+  "schema": "hsb.workload/3",
+  "cuts": [
+    "before_append",
+    "after_append"
+  ],
+  "fault": "no_space"
+}

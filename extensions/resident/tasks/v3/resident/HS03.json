@@ -1,0 +1,87 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS03",
+  "goal": "Alternating segment bindings at fixed shape",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P0",
+  "budget_950dt_min": 40,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-47"
+  ],
+  "workload": "workloads/v3/hs03_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs03_v3.json",
+    "budget": {
+      "wall_min": 40
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    5,
+    7
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Warm both phases on every rank",
+    "Switch the body alone at identical shape",
+    "Revisit the original bindings"
+  ],
+  "required_proofs": [
+    "Per-position dispatch order with phase-specific instance, owner, pool and address",
+    "Stable flank bindings across a body replacement and exact return"
+  ],
+  "anti_cheat_fixtures": [
+    "phase_alias",
+    "stale_owner",
+    "restored_recapture",
+    "doubled_segment"
+  ],
+  "acceptance": {
+    "phase_count": 2,
+    "dispatches_per_segment": 1
+  },
+  "healthy_control": {
+    "scenario": "Restored segment bindings across both phases",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}
