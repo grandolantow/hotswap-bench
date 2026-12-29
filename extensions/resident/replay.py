@@ -88,7 +88,8 @@ def _replay(raw, root):
     )
     header = records[0]
     key = header["task"]
-    task, workload = validate()[key]
+    digest = header["manifest"]
+    task, workload = validate(manifest_digest=digest)[key]
     plan = _plan(
         task,
         workload,
@@ -96,6 +97,7 @@ def _replay(raw, root):
         header["mutation_tier"],
         identity(header["nonce"]),
     )
+    plan["manifest"] = digest
     equal(header, plan, "locked plan")
     previous = sha(plan)
     evidence = {arm: {"observations": []} for arm in ("control", "trial")}

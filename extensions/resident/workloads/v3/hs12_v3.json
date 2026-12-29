@@ -1,0 +1,29 @@
+{
+  "schema": "hsb.workload/3",
+  "rows": 2,
+  "columns": 3,
+  "element_bytes": 2,
+  "source_offset": 2,
+  "source_stride": 8,
+  "source_bytes": 16,
+  "block_columns": 2,
+  "block_stride": 12,
+  "destination_bytes": 22,
+  "views": [
+    [
+      "boundary",
+      4,
+      4
+    ],
+    [
+      "offset",
+      6,
+      4
+    ],
+    [
+      "alias",
+      4,
+      2
+    ]
+  ]
+}

@@ -275,3 +275,75 @@ def test_cli(tmp_path):
     bad = tmp_path / "failed.jsonl"
     root = cli("record", "HS01", raw, bad)
     assert loads(cli("replay", bad, "--root", root, code=1))["status"] == "FAIL"
+
+
+@pytest.mark.parametrize("key", ["HS01", "HS10", "RS06", "RS07", "HS11", "HS12", "HS13", "RS08"])
+def test_previous_receipt_scope(key, monkeypatch):
+    from .. import replay as recorder
+    from ..catalog import PREVIOUS_SHA256
+
+    task, _ = TASKS[key]
+    # Simulate the old writer, including an attempt to backdate a new task.
+    with monkeypatch.context() as patch:
+        patch.setattr(recorder, "MANIFEST_SHA256", PREVIOUS_SHA256)
+        raw, receipt = recorder.seal(key, fixture(task))
+    if key in ("HS11", "HS12", "HS13", "RS08"):
+        with pytest.raises(ValueError):
+            replay(raw, receipt)
+    else:
+        assert replay(raw, receipt)["status"] == "PASS"
+
+
+@pytest.mark.parametrize("counter", [0, 1, 2])
+def test_startup_pressure_is_rank_local(counter):
+    task, w = TASKS["HS11"]
+    rows = BUILDERS["HS11"]()
+    start = rows[0][1][1]
+    after = rows[1][-1][1][1][-1]
+    rows[1][-2][1][1][-1][counter] = start[counter] + 16
+    after[:] = start
+    after[counter] += 17
+    score(task, w, rows)
+    after[counter] -= 1
+    with pytest.raises(ValueError):
+        score(task, w, rows)
+
+
+def test_non_contiguous_readers_must_agree_even_when_their_counts_match():
+    task, w = TASKS["HS12"]
+    rows = BUILDERS["HS12"]()
+    first = rows[0][3][0][1]
+    first[1], first[2] = first[2], first[1]
+    with pytest.raises(ValueError):
+        score(task, w, rows)
+
+
+def test_epoch_cohorts_are_derived_from_observations():
+    task, w = TASKS["HS13"]
+    rows = BUILDERS["HS13"]()
+    peers = rows[1][1][1][3]
+    peers[:] = [[0, 6, 14], [1, 5, 1], [2, 5, 1], [3, 5, 1]]
+    score(task, w, rows)
+    peers[1][2] = 0
+    with pytest.raises(ValueError):
+        score(task, w, rows)
+
+
+def test_entry_counts_survive_absent_timings():
+    task, w = TASKS["RS08"]
+    rows = BUILDERS["RS08"]()
+    for attempt in rows[0]:
+        attempt[-1] = None
+    score(task, w, rows)
+    rows[1][0] = [0, 0]
+    with pytest.raises(ValueError):
+        score(task, w, rows)
+
+
+@pytest.mark.parametrize("key", ["HS11", "HS12", "HS13", "RS08"])
+def test_cross_revision_receipts_never_interchange(key):
+    task, _ = TASKS[key]
+    raw, _ = seal(key, fixture(task))
+    _, forged = seal(key, fixture(task, task["anti_cheat_fixtures"][0]))
+    with pytest.raises(ValueError, match="external root"):
+        replay(raw, forged)

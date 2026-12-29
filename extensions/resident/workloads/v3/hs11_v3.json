@@ -1,0 +1,66 @@
+{
+  "schema": "hsb.workload/3",
+  "ranks": [
+    0,
+    1
+  ],
+  "counters": [
+    "allocated",
+    "reserved",
+    "device_used"
+  ],
+  "originals": [
+    [
+      "base",
+      8
+    ],
+    [
+      "helper",
+      8
+    ]
+  ],
+  "requests": [
+    [
+      "large",
+      "x",
+      25,
+      "probe"
+    ],
+    [
+      "one",
+      "y",
+      8,
+      "rollback"
+    ],
+    [
+      "two",
+      "y",
+      8,
+      "bad_export"
+    ],
+    [
+      "three",
+      "z",
+      8,
+      "probe"
+    ],
+    [
+      "one",
+      "y",
+      8,
+      "rollback"
+    ],
+    [
+      "one",
+      "y",
+      8,
+      "publish"
+    ],
+    [
+      "one",
+      "y",
+      8,
+      "publish"
+    ]
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "hsb.workload/3",
+  "roster": [
+    [
+      "p",
+      "a"
+    ],
+    [
+      "p",
+      "b"
+    ],
+    [
+      "p",
+      "c"
+    ],
+    [
+      "q",
+      "a"
+    ],
+    [
+      "q",
+      "d"
+    ],
+    [
+      "q",
+      "e"
+    ],
+    [
+      "r",
+      "f"
+    ],
+    [
+      "s",
+      "a"
+    ],
+    [
+      "s",
+      "g"
+    ],
+    [
+      "s",
+      "h"
+    ]
+  ],
+  "scenarios": [
+    "refused",
+    "compile_only",
+    "capture_exit",
+    "keep",
+    "mismatch",
+    "witness_exit",
+    "reject",
+    "keep",
+    "pressure_stop",
+    "reject"
+  ]
+}

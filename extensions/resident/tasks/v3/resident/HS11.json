@@ -1,0 +1,94 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS11",
+  "goal": "Process-lifetime admission for retained images and device pressure",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 40,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-57"
+  ],
+  "workload": "workloads/v3/hs11_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs11_v3.json",
+    "budget": {
+      "wall_min": 40
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Inventory pinned originals and take per-rank startup counters before the first load",
+    "Exercise byte refusal, rollback, failed post-open probe and exact reuse at capacity",
+    "Attempt publication after individually small changes accumulate on a peer"
+  ],
+  "required_proofs": [
+    "Pre-open votes and observed opens reconcile to immutable revision keys on every rank",
+    "Retained slots survive binding rollback and probe failure",
+    "Publication follows the largest per-counter startup delta across ranks"
+  ],
+  "anti_cheat_fixtures": [
+    "omit_originals",
+    "ignore_byte_limit",
+    "refund_rollback",
+    "merge_equal_bytes",
+    "refund_failed_probe",
+    "load_at_cap",
+    "deny_exact_reuse",
+    "blanket_recycle",
+    "rebase_growth",
+    "hide_peer_pressure"
+  ],
+  "acceptance": {
+    "max_slots": 4,
+    "max_bytes": 40,
+    "max_growth": 16
+  },
+  "healthy_control": {
+    "scenario": "All pins accounted for with reuse at the ceiling and a timely pressure stop",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "hsb.workload/3",
+  "ranks": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "phases": [
+    "warmup",
+    "capture",
+    "first_replay"
+  ],
+  "window": "shared",
+  "launches": [
+    "aligned",
+    "split"
+  ],
+  "split_at": 1
+}

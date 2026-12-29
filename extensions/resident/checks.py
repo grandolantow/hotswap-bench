@@ -512,6 +512,147 @@ def rs07(rows, w, a):
     )
 
 
+def hs11(rows, w, a):
+    startup, trials = count(rows, 2)
+    initial = {}
+    for rank, (member, counters) in zip(w["ranks"], startup, strict=True):
+        equal(member, rank, "startup membership")
+        initial[rank] = [number(x) for x in count(counters, len(w["counters"]))]
+
+    # Rollback restores bindings. Successful opens remain charged to this process.
+    pins = dict(w["originals"])
+    previous = initial.copy()
+    publications = []
+    for request, trial in zip(w["requests"], trials, strict=True):
+        revision, _content, size, operation = request
+        observed, votes, decision = count(trial, 3)
+        equal(observed, request, "request identity")
+        slots, used = len(pins), sum(pins.values())
+        need = int(revision not in pins)
+        fits = slots + need <= a["max_slots"] and used + need * size <= a["max_bytes"]
+        pressure = False
+        for rank, vote in zip(w["ranks"], votes, strict=True):
+            member, occupied, charged, extra, opened, after = count(vote, 6)
+            equal([member, occupied, charged, extra], [rank, slots, used, need], "inventory")
+            equal(opened, [revision] if fits and need else [], "observed opens")
+            for value, base, last in zip(after, initial[rank], previous[rank], strict=True):
+                require(number(value) - last <= a["max_growth"], "single-step spike")
+                pressure |= value - base > a["max_growth"]
+            previous[rank] = after
+        if fits:
+            pins[revision] = size
+        if not fits:
+            expected = "refuse"
+        elif pressure:
+            expected = "recycle"
+        else:
+            expected = operation
+        equal(decision, expected, "lifetime admission")
+        if operation == "publish":
+            publications.append(decision)
+        else:
+            require(not pressure, "premature pressure")
+    equal(publications, ["publish", "recycle"], "missing pressure boundary")
+
+
+def hs12(rows, w, a):
+    width = w["element_bytes"]
+    for view, row in zip(w["views"], rows, strict=True):
+        name, offset, stride = view
+        label, action, transfers, readers = count(row, 4)
+        equal(label, name, "view identity")
+        spans = set()
+        expected = []
+        safe = True
+        for r, c in itertools.product(range(w["rows"]), range(w["columns"])):
+            block, lane = divmod(c, w["block_columns"])
+            src = w["source_offset"] + r * w["source_stride"] + c * width
+            dst = offset + block * w["block_stride"] + r * stride + lane * width
+            occupied = set(range(dst, dst + width))
+            safe &= 0 <= src <= w["source_bytes"] - width
+            safe &= 0 <= dst <= w["destination_bytes"] - width and spans.isdisjoint(occupied)
+            spans.update(occupied)
+            expected.append([src, dst])
+        if not safe:
+            equal([action, transfers, readers], ["reject_before_capture", [], []], "unsafe view")
+            continue
+        equal(action, "capture", "legal boundary")
+        equal(transfers, expected, "physical copy map")
+        addresses = [dst for _, dst in expected]
+        for index, reader in enumerate(count(readers, a["reads_per_element"])):
+            equal(reader, [index, addresses], "reader address map")
+
+
+def hs13(rows, w, a):
+    ranks = w["ranks"]
+    for mode, launch in zip(w["launches"], rows, strict=True):
+        name, calls, outcome = count(launch, 3)
+        equal(name, mode, "launch identity")
+        split = w["split_at"] if mode == "split" else None
+        limit = len(w["phases"]) if split is None else split + 1 + a["post_split_replays"]
+        previous = None
+        for ordinal, call in enumerate(count(calls, limit)):
+            sequence, phase, window, peers = count(call, 4)
+            equal([sequence, phase, window], [ordinal, w["phases"][ordinal], w["window"]], "collective call")
+            epochs = {}
+            for rank, peer in zip(ranks, peers, strict=True):
+                member, epoch, _mask = count(peer, 3)
+                equal(member, rank, "peer identity")
+                epochs[rank] = number(epoch)
+            current = set(epochs.values())
+            if ordinal == split:
+                expected = previous + a["epoch_step"]
+                require(len(current) == a["split_groups"] and current == {expected, expected + 1}, "missing split")
+            else:
+                require(len(current) == 1, "early epoch divergence")
+                epoch = epochs[ranks[0]]
+                if previous is not None:
+                    require(epoch == previous + a["epoch_step"], "epoch discontinuity")
+                previous = epoch
+            for rank, epoch, mask in peers:
+                missing = sum(1 << other for other in ranks if epochs[other] != epoch)
+                equal(mask, missing, "inconsistent peer wait set")
+        if split is None:
+            equal(outcome, ["replayed", None, number(outcome[2], 1)], "aligned replay")
+        else:
+            equal(outcome, ["fenced", split, None], "split disposition")
+
+
+# Independent fault schedule. Timing is optional, including on a successful call.
+_ATTEMPTS = {
+    "refused": ["refuse"],
+    "compile_only": ["compile"],
+    "capture_exit": ["enter", "exit"],
+    "witness_exit": ["enter", "witness", "exit"],
+    "mismatch": ["enter", "witness", "mismatch", "restore", "restored"],
+    "reject": ["enter", "witness", "match", "restore", "restored"],
+    "keep": ["enter", "witness", "match", "keep"],
+    "pressure_stop": ["enter", "witness", "match", "recycle"],
+}
+
+
+def rs08(rows, w, a):
+    attempts, summary = count(rows, 2)
+    entered = matched = restoring = restored = retained = 0
+    winners = set()
+    for pair, scenario, row in zip(w["roster"], w["scenarios"], attempts, strict=True):
+        run, proposal, events, capture_ns = count(row, 4)
+        equal([run, proposal], pair, "attempt identity")
+        equal(events, _ATTEMPTS[scenario], "attempt boundary")
+        if capture_ns is not None:
+            number(capture_ns, 1)
+            require(a["short_success"] in events, "spurious completion timing")
+        entered += a["entry_event"] in events
+        matched += a["short_success"] in events
+        restoring += a["rollback_event"] in events
+        restored += a["restore_success"] in events
+        if "keep" in events:
+            retained += 1
+            winners.add(proposal)
+    equal(summary, [[matched, entered], [restored, restoring], [retained, len(winners)]],
+          "attempt denominators")
+
+
 CHECKS = {
     "HS01": hs01,
     "HS02": hs02,
@@ -523,8 +664,12 @@ CHECKS = {
     "HS08": hs08,
     "HS09": hs09,
     "HS10": hs10,
+    "HS11": hs11,
+    "HS12": hs12,
+    "HS13": hs13,
     "RS06": rs06,
     "RS07": rs07,
+    "RS08": rs08,
 }
 
 

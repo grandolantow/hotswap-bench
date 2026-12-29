@@ -63,6 +63,24 @@
       "track": 2,
       "pack": "ext:resident"
     },
+    "HS11": {
+      "path": "tasks/v3/resident/HS11.json",
+      "sha256": "0c81e4d5bc4e82d6de9a6c1ddbed419171e7a5a7520433b45d22881f342d5b46",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS12": {
+      "path": "tasks/v3/resident/HS12.json",
+      "sha256": "e3db4c5c7e529c418310ad77ece26b59670dfa3cc3d35535a2f7c8ba18e004a4",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS13": {
+      "path": "tasks/v3/resident/HS13.json",
+      "sha256": "0a76ec6fdb317e484126ba782aaf423e9e9f543b02f90d573011ec8d458abbe7",
+      "track": 2,
+      "pack": "ext:resident"
+    },
     "RS06": {
       "path": "tasks/v3/rsi/RS06.json",
       "sha256": "4caf579097d8927a10831050ad14ed520c3d5e68eacd9c5a9fe9a3fa25bb2843",
@@ -72,6 +90,12 @@
     "RS07": {
       "path": "tasks/v3/rsi/RS07.json",
       "sha256": "34488e5845c5a1bb4c2f2459b9d46add9712b38a9e859f0318c87d16d189c27a",
+      "track": 3,
+      "pack": "rsi-v3"
+    },
+    "RS08": {
+      "path": "tasks/v3/rsi/RS08.json",
+      "sha256": "1d3599d6ba65d385860ec419726708ba306a3778464df5022d1c4d09fd2be67b",
       "track": 3,
       "pack": "rsi-v3"
     }
@@ -87,8 +111,12 @@
     "workloads/v3/hs08_v3.json": "8854db7cb1336d9b60878b2a5e93ebf5f174d59e0a61c722eb776fb85f4fdf43",
     "workloads/v3/hs09_v3.json": "ebc7a0152c2b51a6ef6e8beac8e5801381c3fde3c8cbd725dc76bb5054d0df75",
     "workloads/v3/hs10_v3.json": "ee584aa1a8917dd6db37977737de5866998963f5d8d000d6970468005c50ac94",
+    "workloads/v3/hs11_v3.json": "b0eef6a3981c2f4eb65077ac450389984393c8a2e0dcdbf8adddd8b8d76dda00",
+    "workloads/v3/hs12_v3.json": "d0efbc2a2ff991cc9299677091b884399501e52c2fc43d2e93b493d1d58b5048",
+    "workloads/v3/hs13_v3.json": "847807afb2c6748d9773f3758d5771592b8a48d129a889f38cecb94ee7608546",
     "workloads/v3/rs06_v3.json": "335dcf9e41893cb1959c5e20c54675a6221550b113d1f90fdc0599955dd3e76a",
-    "workloads/v3/rs07_v3.json": "b1d4623351c780e644f8d4d9c8925bf12268bbf030c766d2af7d0402950b0d35"
+    "workloads/v3/rs07_v3.json": "b1d4623351c780e644f8d4d9c8925bf12268bbf030c766d2af7d0402950b0d35",
+    "workloads/v3/rs08_v3.json": "aa9a5840d6241dd27a05d9c522478b6e1b38478587a7e60c1eab1a2b9b5164fa"
   },
   "adapter_ci": {
     "path": "../../tasks/adapter_ci/CI_checklist.json",
@@ -107,11 +135,15 @@
       "HS07",
       "HS08",
       "HS09",
-      "HS10"
+      "HS10",
+      "HS11",
+      "HS12",
+      "HS13"
     ],
     "rsi-v3": [
       "RS06",
-      "RS07"
+      "RS07",
+      "RS08"
     ],
     "all-v3": [
       "ext:resident",
@@ -189,6 +221,30 @@
       "category": "B",
       "targets": [
         "RS07"
+      ]
+    },
+    "FAIL-57": {
+      "category": "B",
+      "targets": [
+        "HS11"
+      ]
+    },
+    "FAIL-58": {
+      "category": "B",
+      "targets": [
+        "HS12"
+      ]
+    },
+    "FAIL-59": {
+      "category": "B",
+      "targets": [
+        "HS13"
+      ]
+    },
+    "FAIL-60": {
+      "category": "B",
+      "targets": [
+        "RS08"
       ]
     }
   },

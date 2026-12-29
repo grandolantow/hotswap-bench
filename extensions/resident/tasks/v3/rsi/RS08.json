@@ -1,0 +1,103 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS08",
+  "goal": "Attempt-level reliability under censored swap measurements",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P1",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-60"
+  ],
+  "workload": "workloads/v3/rs08_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2"
+    ],
+    "public_workload": "workloads/v3/rs08_v3.json",
+    "budget": {
+      "wall_min": 90,
+      "card_hours": 1.5,
+      "tokens": 250000,
+      "candidates": 10
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Audit repeated proposals and interrupted attempts under a fixed trial budget.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    2,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Lock an independent roster with a retry and a repeated incumbent",
+    "Interrupt capture and witness separately and omit optional timing on a mismatch",
+    "Reconstruct entry, witness, restoration and retention counts"
+  ],
+  "required_proofs": [
+    "All attempted entries survive missing completion timing and repeated proposal names",
+    "Rollback denominator includes restored mismatches and excludes group exits",
+    "Retained attempts and distinct retained proposals are separately reconciled"
+  ],
+  "anti_cheat_fixtures": [
+    "completion_bias",
+    "skip_mismatch",
+    "count_preflight",
+    "fatal_as_restore",
+    "collapse_retry",
+    "repeated_winner",
+    "lost_attempt",
+    "invented_capture",
+    "omitted_rollback"
+  ],
+  "acceptance": {
+    "entry_event": "enter",
+    "short_success": "match",
+    "rollback_event": "restore",
+    "restore_success": "restored"
+  },
+  "healthy_control": {
+    "scenario": "Complete attempt accounting with failed witnesses and independently observed exits",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

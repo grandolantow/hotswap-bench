@@ -233,6 +233,63 @@ def _tails():
     return ["winner", rows]
 
 
+def _inventory():
+    startup = [[0, [90, 110, 120]], [1, [90, 110, 120]]]
+    trials = []
+    for request, slots, charge, need, opens, growth, action in (
+        (["large", "x", 25, "probe"], 2, 16, 1, [], 0, "refuse"),
+        (["one", "y", 8, "rollback"], 2, 16, 1, ["one"], 6, "rollback"),
+        (["two", "y", 8, "bad_export"], 3, 24, 1, ["two"], 10, "bad_export"),
+        (["three", "z", 8, "probe"], 4, 32, 1, [], 10, "refuse"),
+        (["one", "y", 8, "rollback"], 4, 32, 0, [], 16, "rollback"),
+        (["one", "y", 8, "publish"], 4, 32, 0, [], 16, "publish"),
+        (["one", "y", 8, "publish"], 4, 32, 0, [], 17, "recycle"),
+    ):
+        votes = [
+            [0, slots, charge, need, opens.copy(), [90, 112, 124]],
+            [1, slots, charge, need, opens.copy(), [90, 110, 120 + growth]],
+        ]
+        trials.append([request, votes, action])
+    return [startup, trials]
+
+
+def _layout():
+    transfers = [[2, 4], [4, 6], [6, 16], [10, 8], [12, 10], [14, 20]]
+    readers = [[i, [4, 6, 16, 8, 10, 20]] for i in (0, 1)]
+    return [
+        ["boundary", "capture", transfers, readers],
+        ["offset", "reject_before_capture", [], []],
+        ["alias", "reject_before_capture", [], []],
+    ]
+
+
+def _collective():
+    warm = [0, "warmup", "shared", [[rank, 4, 0] for rank in range(4)]]
+    capture = [1, "capture", "shared", [[rank, 5, 0] for rank in range(4)]]
+    replay = [2, "first_replay", "shared", [[rank, 6, 0] for rank in range(4)]]
+    split = [1, "capture", "shared", [[0, 5, 6], [1, 6, 9], [2, 6, 9], [3, 5, 6]]]
+    return [
+        ["aligned", [warm, capture, replay], ["replayed", None, 82]],
+        ["split", [deepcopy(warm), split], ["fenced", 1, None]],
+    ]
+
+
+def _campaign():
+    attempts = [
+        ["p", "a", ["refuse"], None],
+        ["p", "b", ["compile"], None],
+        ["p", "c", ["enter", "exit"], None],
+        ["q", "a", ["enter", "witness", "match", "keep"], 57],
+        ["q", "d", ["enter", "witness", "mismatch", "restore", "restored"], None],
+        ["q", "e", ["enter", "witness", "exit"], None],
+        ["r", "f", ["enter", "witness", "match", "restore", "restored"], 65],
+        ["s", "a", ["enter", "witness", "match", "keep"], 60],
+        ["s", "g", ["enter", "witness", "match", "recycle"], 67],
+        ["s", "h", ["enter", "witness", "match", "restore", "restored"], 69],
+    ]
+    return [attempts, [[5, 8], [3, 3], [2, 1]]]
+
+
 BUILDERS = {
     "HS01": _routes,
     "HS02": _delivery,
@@ -244,8 +301,12 @@ BUILDERS = {
     "HS08": _cleanup,
     "HS09": _selection,
     "HS10": _dependencies,
+    "HS11": _inventory,
+    "HS12": _layout,
+    "HS13": _collective,
     "RS06": _pairs,
     "RS07": _tails,
+    "RS08": _campaign,
 }
 
 
@@ -281,6 +342,40 @@ def _replace(path, value):
 
 # Paths in a mutation address fields in the independently generated trace.
 BAD = {
+    "omit_originals": _replace([1, 0, 1, 0, 1], 0),
+    "ignore_byte_limit": _replace([1, 0, 1, 1, 4], ["large"]),
+    "refund_rollback": _replace([1, 2, 1, 1, 1], 2),
+    "merge_equal_bytes": _replace([1, 2, 1, 0, 3], 0),
+    "refund_failed_probe": _replace([1, 3, 1, 0, 2], 24),
+    "load_at_cap": _replace([1, 3, 1, 0, 4], ["three"]),
+    "deny_exact_reuse": _replace([1, 4, 2], "refuse"),
+    "blanket_recycle": _replace([1, 5, 2], "recycle"),
+    "rebase_growth": _replace([1, 6, 2], "publish"),
+    "hide_peer_pressure": lambda r: r[1][-1][1].pop(),
+    "end_off_by_one": _replace([0, 1], "reject_before_capture"),
+    "wrapped_offset": _replace([1, 1], "capture"),
+    "overlapping_rows": _replace([2, 1], "capture"),
+    "reversed_pitch": _replace([0, 2, 3], [6, 12]),
+    "wrong_block_unit": _replace([0, 2, 2, 1], 10),
+    "stale_second_reader": _replace([0, 3, 1, 1, 2], 8),
+    "padded_column": lambda r: r[0][2].append([16, 22]),
+    "epoch_flattened": _replace([1, 1, 1, 3], [[i, 5, 0] for i in range(4)]),
+    "one_sided_wait": _replace([1, 1, 1, 3, 2, 2], 0),
+    "mask_self": _replace([1, 1, 1, 3, 0, 2], 7),
+    "wrong_ordinal": _replace([1, 2, 1], 0),
+    "silent_retry": lambda r: r[1][1].append(r[0][1][-1]),
+    "invented_timing": _replace([1, 2, 2], 82),
+    "missing_peer": lambda r: r[1][1][1][3].pop(),
+    "premature_fence": _replace([0, 2], ["fenced", 1, None]),
+    "completion_bias": _replace([1, 0], [5, 5]),
+    "skip_mismatch": _replace([1, 1], [2, 2]),
+    "count_preflight": _replace([1, 0], [5, 9]),
+    "fatal_as_restore": _replace([1, 1], [5, 5]),
+    "collapse_retry": _replace([0, 3, 0], "p"),
+    "repeated_winner": _replace([1, 2], [2, 2]),
+    "lost_attempt": lambda r: r[0].pop(5),
+    "invented_capture": _replace([0, 2, 3], 1),
+    "omitted_rollback": lambda r: r[0][4][2].pop(),
     "bypass_controller": _replace([0, 0, 1], "untracked"),
     "hidden_draft": lambda r: r[1][1][1][0].append(["route1", "B", 1, "draft", 2]),
     "merged_emission": lambda r: r[2][1][2][1].append(["route2", 2, 4]),

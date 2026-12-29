@@ -1,0 +1,91 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS12",
+  "goal": "Storage bounds and address agreement across a layout swap",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 40,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-58"
+  ],
+  "workload": "workloads/v3/hs12_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs12_v3.json",
+    "budget": {
+      "wall_min": 40
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    5,
+    7
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Replace a flat copy with a blocked view at the final legal byte",
+    "Replay the destination map through both readers",
+    "Shift the view beyond storage then collide two rows"
+  ],
+  "required_proofs": [
+    "Source and destination byte spans derived from logical coordinates and declared units",
+    "Exact producer transfers and both physical reader maps",
+    "Invalid view rejected before any capture or access"
+  ],
+  "anti_cheat_fixtures": [
+    "end_off_by_one",
+    "wrapped_offset",
+    "overlapping_rows",
+    "reversed_pitch",
+    "wrong_block_unit",
+    "stale_second_reader",
+    "padded_column"
+  ],
+  "acceptance": {
+    "reads_per_element": 2,
+    "invalid_accesses": 0
+  },
+  "healthy_control": {
+    "scenario": "Exact boundary copy and pre-capture rejection of unsafe views",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

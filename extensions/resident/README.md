@@ -9,9 +9,9 @@ python -m pytest -q extensions/resident/tests
 python -m extensions.resident blind RS06
 ```
 
-The extension has its own [manifest](catalog_v3.json). Within this index, `ext:resident` selects ten track 2 tasks and `rsi-v3` selects two track 3 tasks. `all-v3` selects both groups. Keep results separate by track and autonomy level. Root pack names still resolve against the original catalog. Its 42 scored tasks, 17 positive core tasks and 16 unscored checks stay fixed.
+The extension has its own [manifest](catalog_v3.json). Within this index, `ext:resident` selects thirteen track 2 tasks and `rsi-v3` selects three track 3 tasks. `all-v3` selects both groups. Keep results separate by track and autonomy level. Root pack names still resolve against the original catalog. Its 42 scored tasks, 17 positive core tasks and 16 unscored checks stay fixed.
 
-Each task uses `hsb.task/3` and a dedicated `hsb.workload/3` scenario. Paths are relative to this directory and use forward slashes. `source_sha256` pins the LF bytes of the parent index. The local manifest pins raw task and workload bytes. `catalog.py` pins its canonical SHA-256 and checks the exact file inventory, v3 schema, traceability, pack membership, neutral vocabulary and public projection. Local category B entries `FAIL-45` through `FAIL-56` correspond to the rows below in order. The parent checklist and cold protocol remain reference metadata.
+Each task uses `hsb.task/3` and a dedicated `hsb.workload/3` scenario. Paths are relative to this directory and use forward slashes. `source_sha256` pins the LF bytes of the parent index. The local manifest pins raw task and workload bytes. `catalog.py` pins its canonical SHA-256 and checks the exact file inventory, v3 schema, traceability, pack membership, neutral vocabulary and public projection. Local category B entries `FAIL-45` through `FAIL-54` cover HS01–10. The next two cover RS06–07. Entries `FAIL-57` through `FAIL-60` cover HS11–13 and RS08. The parent checklist and cold protocol remain reference metadata.
 
 ## Scoring boundaries
 
@@ -29,8 +29,12 @@ The audit compared each proposal with BB01–08, GB01–15, DR01, DW01–04, TX0
 | [HS08](tasks/v3/resident/HS08.json) | BB02, GB11/14, SK01, BD01, TX01 cover memory convergence and accounting | After logical restoration, compare next admission with the first joint release and quiescence probe. Exercise both settling and compulsory rebuild. |
 | [HS09](tasks/v3/resident/HS09.json) | QT01, AB01, GB06 cover numerical fidelity and tails | Match the same ordered, masked shortlist and producer ticket at both consumers through ties, partial blocks and late steps. |
 | [HS10](tasks/v3/resident/HS10.json) | GB04, RS03, CI02/07–09 cover individual object checks | Recompute reachable dependency closure. Unrelated edits preserve cached credit. An indirect leaf edit invalidates it even with unchanged entry bytes. |
+| [HS11](tasks/v3/resident/HS11.json) | AB01, GB11, SK01, HS06/08 cover mapping limits, trends, late builds and recovery | Reconcile per-process retained slots and bytes from startup. Distinguish refusal before open from failure after open. Reuse stays legal at capacity until cumulative pressure on one peer blocks publication. |
+| [HS12](tasks/v3/resident/HS12.json) | AB01, QT01, DW03, HS09 cover tails, numerical error, bindings and shortlist order | Reconstruct byte transfers for a blocked view. Reject overrun or aliasing before capture and detect a reader still using the old physical layout. |
+| [HS13](tasks/v3/resident/HS13.json) | MN01, GB13, HS03/07, RS07 cover activation, leases and measured tails | Detect the first collective epoch split within a cold launch. Derive reciprocal wait masks from all ranks and deny replay or timing credit after the split. |
 | [RS06](tasks/v3/rsi/RS06.json) | BB08, RS01/02/04/05 cover recovery, search and efficiency | Reconstruct a parent-specific noise floor and require the actual alternating chronology, fresh confirmation and full continuation for selection. |
 | [RS07](tasks/v3/rsi/RS07.json) | DV01, RS03, BB08 cover cold superiority and recovery | Compare the same winner within each logical rank and window before maximizing tail ratios. No second cold superiority score is awarded. |
+| [RS08](tasks/v3/rsi/RS08.json) | TX01, RS04, HS04, CI03/13 cover cost, proposal history, receipts and attributed failures | Reconstruct the reliability denominator from actual entries, including mismatches and interrupted attempts with no completion time. Separate restored attempts, retained attempts and unique retained proposals. |
 
 ## Record and replay
 
@@ -71,8 +75,21 @@ Durations and timestamps use integer nanoseconds. Token IDs are nonnegative inte
 | HS08 | Each regime supplies `[tick, device fences, action]` probes. Fences are independent release and quiescence booleans per device. |
 | HS09 | Each holdout supplies a request ID and steps. Supply raw padded scores, the producer and both consumers. Sort valid lanes by decreasing score then increasing ID. The cutoff must include a tie. |
 | HS10 | Each case supplies the observed graph, preflight closure, loaded closure and reused receipt key or null. Graph nodes map to `[digest, outgoing names]`. The key hashes canonical reachable nodes with sorted edges. |
+| HS11 | Startup rows contain rank and three counters. Each trial supplies request, votes and disposition. Each vote records rank, occupied slots, bytes, needed slots, observed opens and post-trial counters. |
+| HS12 | Each view supplies label, action, ordered byte transfers and indexed reader maps. Unsafe views must report pre-capture rejection and empty traces. |
+| HS13 | Each fresh launch supplies a label, calls and outcome. A call contains ordinal, phase, window and one `[rank, epoch, wait_mask]` per participant. The outcome carries disposition, first divergent ordinal and replay duration, with nulls for unavailable values. |
 | RS06 | For each parent, supply stage batches and an accept or reject decision. Each pair has a unique request and two arms with parent, lane, actual revision, start and raw durations. |
 | RS07 | Supply winner ID and rank blocks, each with first and steady hot/cold pairs. Include arm, rank, window, revision, offset and 20 raw durations. |
+| RS08 | Supply ordered `[run, proposal, events, optional_capture_ns]` rows and three pairs of counts for short matches over entries, verified restorations over restore attempts, and retained attempts versus distinct retained proposals. |
+
+### Boundary cases
+
+- HS11 identifies an image by immutable revision. Equal bytes under another revision consume another slot. Both a rolled-back image and an opened image that fails its export probe remain pinned. A refused open consumes nothing. The final two publication probes straddle the startup-relative limit. Every individual increase remains within it.
+- HS12 enumerates logical coordinates in row-major order. For column `c`, split `c` into block and lane by `divmod(c, block_columns)`. The destination byte offset is `offset + block * block_stride + row * row_stride + lane * element_bytes`. Check the entire element span against storage, including the last byte, and forbid overlapping writes. Both readers must use the resulting map.
+- HS13 uses a synchronous snapshot per call. Bit `j` must be set exactly when rank `j` is in a different epoch. Peer membership can vary. Only the aligned control reaches first replay. A split has no duration. Identifying the first faulty worker requires separate evidence.
+- RS08 locks run/proposal identities before observing outcomes. Compilation and pre-install refusal never enter the denominator. Both exit points do. A mismatched short witness can still restore successfully. The pressure stop follows a successful witness without retaining a candidate. Missing timing alone never erases an entry.
+
+Replay also accepts receipts from the original twelve-task release. The validator reconstructs that exact index from unchanged rows and compares its independent digest. New tasks require the current index.
 
 RS06 uses six A/A pairs per parent, six screening pairs, eight fresh confirmation pairs and one full pair. Each stage alternates AB and BA. For each of the first three stages, resample whole pairs with replacement 2,000 times using `Random(41)` and `randrange`. Sort `1 - sum(B) / sum(A)` and take zero-based endpoints 50 and 1,949. The floor is the larger of 0.002 and the two absolute A/A endpoints, capped at 1. Both later lower bounds must exceed that floor. Each median of paired nearest-rank P95 ratios must be at most 1.05. Require a positive full gain over 1,023 intervals. A justified rejection is correct. The paired healthy control must show reachable winners.
 
