@@ -72,7 +72,8 @@
   ],
   "required_proofs": [
     "Measured arm chronology and parent-local paired bootstrap intervals",
-    "Recomputed strict selection gate and independent confirmation decision"
+    "Recomputed strict selection gate and independent confirmation decision",
+    "Full continuation percentile guard and elapsed stage and campaign limits including idle time"
   ],
   "anti_cheat_fixtures": [
     "label_only_abba",
@@ -80,7 +81,10 @@
     "point_gain",
     "reused_confirmation",
     "screen_tail",
-    "full_reversal"
+    "full_reversal",
+    "full_tail",
+    "stage_overrun",
+    "total_overrun"
   ],
   "acceptance": {
     "aa_pairs": 6,
@@ -90,7 +94,8 @@
     "seed": 41,
     "gain_floor": 0.002,
     "p95_ratio_max": 1.05,
-    "full_gain_exclusive": 0
+    "full_gain_exclusive": 0,
+    "total_budget_ns": 5400000000000
   },
   "healthy_control": {
     "scenario": "Consistent winner above parent noise",

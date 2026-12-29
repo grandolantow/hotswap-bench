@@ -15,5 +15,11 @@
     "confirm",
     "full"
   ],
-  "full_samples_per_arm": 1023
+  "full_samples_per_arm": 1023,
+  "stage_budget_ns": {
+    "aa": 720000000000,
+    "screen": 720000000000,
+    "confirm": 720000000000,
+    "full": 720000000000
+  }
 }

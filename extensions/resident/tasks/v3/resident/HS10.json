@@ -63,14 +63,16 @@
   ],
   "required_proofs": [
     "Reachability from the scored entry at preflight and load",
-    "Invalidation on an indirect change and reuse across an unrelated edit"
+    "Invalidation on an indirect change and reuse across an unrelated edit",
+    "Validate every declared artifact digest and edge before selecting the reachable graph"
   ],
   "anti_cheat_fixtures": [
     "empty_manifest",
     "alias_import",
     "changed_library_same_source",
     "unrelated_miss",
-    "stale_credit"
+    "stale_credit",
+    "invalid_unrelated"
   ],
   "acceptance": {
     "stale_credit": 0,

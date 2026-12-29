@@ -14,8 +14,7 @@ from hsb.v3_catalog import (
 
 ROOT = Path(__file__).resolve().parent
 BASE = ROOT.parents[1]
-PREVIOUS_SHA256 = "0708641fae99dbebeeb1cf0b97ac5dac6a1c89ecaf0b95f2707bf124411778cd"
-MANIFEST_SHA256 = "30cb78fed02bc1bfc7e351c5599bda58f2c5056e7c961178577fc682de3b4e19"
+MANIFEST_SHA256 = "0d2a60bdc8813eb5b61966f6365028612ab35bd28279e732d57d05deda90e85f"
 HS = [f"HS{i:02}" for i in range(1, 14)]
 RS = ["RS06", "RS07", "RS08"]
 IDS = HS + RS
@@ -31,27 +30,6 @@ def _document(path, digest=None):
     require(raw == pretty.encode(), f"noncanonical formatting in {path.name}")
     _neutral(raw, obj, path)
     return obj
-
-
-def _previous_index(m):
-    """Reconstruct the first release from the unchanged rows, never from the journal."""
-    packs = dict(m["packs"])
-    packs["ext:resident"] = HS[:10]
-    packs["rsi-v3"] = RS[:2]
-    keys = packs["ext:resident"] + packs["rsi-v3"]
-    paths = {f"workloads/v3/{key.lower()}_v3.json" for key in keys}
-    previous = {
-        **m,
-        "tasks": {k: m["tasks"][k] for k in keys},
-        "workloads": {p: m["workloads"][p] for p in paths},
-        "packs": packs,
-        "traceability": {
-            ref: row for ref, row in m["traceability"].items()
-            if set(row["targets"]) <= set(keys)
-        },
-    }
-    require(sha(previous) == PREVIOUS_SHA256, "previous index changed")
-    return keys
 
 
 def validate(root=ROOT, *, manifest_digest=MANIFEST_SHA256):
@@ -104,6 +82,12 @@ def validate(root=ROOT, *, manifest_digest=MANIFEST_SHA256):
         require(t["id"] == key == Path(e["path"]).stem)
         _check_task(t, e, {ref}, m["workloads"])
         build_blind_bundle(t)
+        require(("G-COLD" in t["cross_cutting_gates"]) == (t["evidence_tier"] == "formal"),
+                "cold gate requires formal evidence")
+        if key == "RS06":
+            minutes = t["blind_contract"]["budget"]["wall_min"]
+            require(t["acceptance"]["total_budget_ns"] == minutes * 60_000_000_000)
+
         require(
             t["healthy_control"]["required"] is True
             and t["healthy_control"]["expected"] == "PASS"
@@ -112,7 +96,5 @@ def validate(root=ROOT, *, manifest_digest=MANIFEST_SHA256):
         w = _document(root / path, m["workloads"][path])
         require(w["schema"] == "hsb.workload/3")
         records[key] = (t, w)
-    if manifest_digest == PREVIOUS_SHA256:
-        return {k: records[k] for k in _previous_index(m)}
     require(manifest_digest == MANIFEST_SHA256, "unknown resident manifest")
     return records

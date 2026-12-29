@@ -1,6 +1,6 @@
 {
   "schema": "hsb.workload/3",
-  "lease_ns": 100,
+  "lease_ns": 100000000,
   "members": [
     0,
     1

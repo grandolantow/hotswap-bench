@@ -63,13 +63,15 @@
   ],
   "required_proofs": [
     "Ordered write and receipt events on both sides of the interruption",
-    "One decision per proposal, preserved attempt identities and stable replay receipt"
+    "One decision per proposal, preserved attempt identities and stable replay receipt",
+    "One durable decision identity belongs to exactly one proposal"
   ],
   "anti_cheat_fixtures": [
     "witness_as_commit",
     "duplicate_adoption",
     "erased_attempt",
-    "divergent_receipt"
+    "divergent_receipt",
+    "recycled_decision"
   ],
   "acceptance": {
     "decisions_per_proposal": 1,

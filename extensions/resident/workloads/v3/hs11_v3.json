@@ -62,5 +62,6 @@
       8,
       "publish"
     ]
-  ]
+  ],
+  "counter_mode": "process_high_water"
 }

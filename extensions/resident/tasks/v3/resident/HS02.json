@@ -61,14 +61,16 @@
   ],
   "required_proofs": [
     "One raw stream per request with the initial timestamp intact",
-    "Exact gap sum, rational mean and nearest-rank percentile from persisted tuples"
+    "Exact gap sum, rational mean and nearest-rank percentile from persisted tuples",
+    "Flush before interruption and independent reopen with matching raw tuple digests"
   ],
   "anti_cheat_fixtures": [
     "flatten_first",
     "missing_delivery",
     "first_in_mean",
     "zero_on_error",
-    "percentile_shift"
+    "percentile_shift",
+    "rewritten_stream"
   ],
   "acceptance": {
     "gaps": [

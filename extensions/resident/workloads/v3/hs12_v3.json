@@ -24,6 +24,48 @@
       "alias",
       4,
       2
+    ],
+    [
+      "narrow",
+      2,
+      3
+    ],
+    [
+      "wide",
+      0,
+      16
+    ],
+    [
+      "source_short",
+      4,
+      4
     ]
-  ]
+  ],
+  "layouts": {
+    "narrow": {
+      "rows": 3,
+      "columns": 2,
+      "element_bytes": 1,
+      "source_offset": 1,
+      "source_stride": 3,
+      "source_bytes": 9,
+      "block_columns": 1,
+      "block_stride": 10,
+      "destination_bytes": 19
+    },
+    "wide": {
+      "rows": 2,
+      "columns": 4,
+      "element_bytes": 4,
+      "source_offset": 0,
+      "source_stride": 20,
+      "source_bytes": 36,
+      "block_columns": 3,
+      "block_stride": 32,
+      "destination_bytes": 52
+    },
+    "source_short": {
+      "source_bytes": 15
+    }
+  }
 }

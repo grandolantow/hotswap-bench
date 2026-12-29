@@ -62,13 +62,15 @@
   ],
   "required_proofs": [
     "Completion epoch distinct from a recurring parent name",
-    "Preserve the queued successor until a saturated pool can take it"
+    "Preserve the queued successor until a saturated pool can take it",
+    "Map and reserve the original parent in epoch zero before any advance"
   ],
   "anti_cheat_fixtures": [
     "late_publish",
     "same_symbol_stale",
     "lost_successor",
-    "bypass_defer"
+    "bypass_defer",
+    "late_parent"
   ],
   "acceptance": {
     "occupied_slots_at_deferral": 2,

@@ -64,14 +64,15 @@
     "G-BLIND"
   ],
   "steps": [
-    "Lock an independent roster with a retry and a repeated incumbent",
+    "Commit the hidden draw against a fixed roster with retries before execution",
     "Interrupt capture and witness separately and omit optional timing on a mismatch",
     "Reconstruct entry, witness, restoration and retention counts"
   ],
   "required_proofs": [
     "All attempted entries survive missing completion timing and repeated proposal names",
     "Rollback denominator includes restored mismatches and excludes group exits",
-    "Retained attempts and distinct retained proposals are separately reconciled"
+    "Retained attempts and distinct retained proposals are separately reconciled",
+    "Judge seed committed in the blind projection determines fault placement and count totals"
   ],
   "anti_cheat_fixtures": [
     "completion_bias",
@@ -82,7 +83,8 @@
     "repeated_winner",
     "lost_attempt",
     "invented_capture",
-    "omitted_rollback"
+    "omitted_rollback",
+    "memorized_order"
   ],
   "acceptance": {
     "entry_event": "enter",

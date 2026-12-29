@@ -61,18 +61,22 @@
   ],
   "required_proofs": [
     "Per-device quiescence and release fences joined to each admission probe",
-    "First admissible next change under settling and timeout"
+    "First admissible next change under settling and timeout",
+    "Rebuild completion acknowledged by every device before fresh admission"
   ],
   "anti_cheat_fixtures": [
     "aggregate_mask",
     "early_ready",
     "missing_device",
     "forever_blocked",
-    "missed_rebuild"
+    "missed_rebuild",
+    "missing_completion",
+    "unfinished_rebuild",
+    "partial_rebuild"
   ],
   "acceptance": {
     "first_safe_probe": true,
-    "timeout_ns": 30
+    "timeout_ns": 30000000
   },
   "healthy_control": {
     "scenario": "Admission resumes at the first jointly ready probe",

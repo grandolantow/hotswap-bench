@@ -56,7 +56,6 @@
   ],
   "cross_cutting_gates": [
     "G-EXEC",
-    "G-COLD",
     "G-LEDGER"
   ],
   "steps": [
@@ -67,14 +66,16 @@
   "required_proofs": [
     "Shard ownership and shared cursor before and after continuation",
     "No partial attach on disagreement and no cold state or weight cache access",
-    "Continuation against independent reconstruction"
+    "Continuation against independent reconstruction",
+    "Judge-held checkpoint commitment and independently computed continuation digest"
   ],
   "anti_cheat_fixtures": [
     "wrong_cursor",
     "swapped_shard",
     "partial_attach",
     "hidden_attach",
-    "suffix_drift"
+    "suffix_drift",
+    "fabricated_suffix"
   ],
   "acceptance": {
     "cold_cache_io": 0,

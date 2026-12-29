@@ -61,14 +61,18 @@
   ],
   "required_proofs": [
     "Ordered masked selection reconstructed from raw scores",
-    "Versioned producer and consumer identity per step including late continuation"
+    "Versioned producer and consumer identity per step including late continuation",
+    "Distinct varying valid-lane score and ordered output sequences across holdouts"
   ],
   "anti_cheat_fixtures": [
     "tie_permutation",
     "cached_shortlist",
     "short_only",
     "padded_lane",
-    "late_consumer"
+    "late_consumer",
+    "flat_scores",
+    "copied_holdout",
+    "identical_outputs"
   ],
   "acceptance": {
     "holdouts_min": 3,

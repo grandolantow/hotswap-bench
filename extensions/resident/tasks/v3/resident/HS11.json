@@ -62,7 +62,8 @@
   "required_proofs": [
     "Pre-open votes and observed opens reconcile to immutable revision keys on every rank",
     "Retained slots survive binding rollback and probe failure",
-    "Publication follows the largest per-counter startup delta across ranks"
+    "Publication follows the largest per-counter startup delta across ranks",
+    "Reconcile high-water step and startup deltas with retained revisions and post-open slot and byte totals"
   ],
   "anti_cheat_fixtures": [
     "omit_originals",
@@ -74,7 +75,13 @@
     "deny_exact_reuse",
     "blanket_recycle",
     "rebase_growth",
-    "hide_peer_pressure"
+    "hide_peer_pressure",
+    "wrong_step",
+    "wrong_cumulative",
+    "lost_pin",
+    "phantom_slot",
+    "post_open_bytes",
+    "reversed_counters"
   ],
   "acceptance": {
     "max_slots": 4,

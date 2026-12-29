@@ -59,7 +59,6 @@
   ],
   "cross_cutting_gates": [
     "G-EXEC",
-    "G-COLD",
     "G-LEDGER",
     "G-BLIND"
   ],
@@ -70,18 +69,21 @@
   ],
   "required_proofs": [
     "Raw duration vectors keyed by logical rank, winner and window",
-    "Maximum within-rank cold to hot percentile ratio per window"
+    "Maximum within-rank cold to hot percentile ratio per window",
+    "Maximum observed cold duration against the matched hot maximum in every rank window"
   ],
   "anti_cheat_fixtures": [
     "rank_average",
     "hidden_prewarm",
     "restored_control_as_winner",
     "missing_rank",
-    "window_pooling"
+    "window_pooling",
+    "single_spike"
   ],
   "acceptance": {
     "worst_rank_p95_ratio_max": 1.05,
-    "missing_ranks": 0
+    "missing_ranks": 0,
+    "worst_rank_peak_ratio_max": 1.1
   },
   "healthy_control": {
     "scenario": "Stable rank-local tails at the inclusive tolerance",

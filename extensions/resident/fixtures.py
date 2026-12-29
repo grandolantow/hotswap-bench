@@ -117,15 +117,18 @@ def _handles():
 
 def _leases():
     return [
-        ["open", "old", None, 0],
-        ["vote", "old", 0, 5],
-        ["vote", "old", 1, 100],
-        ["fence", "old", None, 105],
-        ["open", "new", None, 110],
-        ["vote", "new", 0, 111],
-        ["vote", "old", 1, 112],
-        ["vote", "new", 1, 113],
-        ["admit", "new", None, 114],
+        [kind, lease, member, send * 1_000_000, arrival * 1_000_000]
+        for kind, lease, member, send, arrival in (
+            ("open", "old", None, 0, 0),
+            ("vote", "old", 0, 4, 5),
+            ("vote", "old", 1, 95, 100),
+            ("fence", "old", None, 105, 105),
+            ("open", "new", None, 110, 110),
+            ("vote", "new", 0, 110, 111),
+            ("vote", "old", 1, 95, 112),
+            ("vote", "new", 1, 111, 113),
+            ("admit", "new", None, 114, 114),
+        )
     ]
 
 
@@ -140,9 +143,10 @@ def _cleanup():
         rows.append(
             [
                 [
-                    i * 10,
+                    i * 10_000_000,
                     [[0, True, True], [1, i >= (4 if regime else 1), i >= 2]],
                     action,
+                    [30_000_000, 39_000_000, [0, 1]] if regime and i == 4 else None,
                 ]
                 for i, action in enumerate(actions)
             ]
@@ -162,6 +166,10 @@ def _selection():
             if pos % 2:
                 scores[2], scores[5] = scores[5], scores[2]
                 ids = [5, 2, 1]
+            if req:
+                other = 0 if req == 1 else 4
+                scores[2], scores[other] = scores[other], scores[2]
+                ids[ids.index(2)] = other
             steps.append(
                 [
                     scores,
@@ -234,7 +242,7 @@ def _tails():
 
 
 def _inventory():
-    startup = [[0, [90, 110, 120]], [1, [90, 110, 120]]]
+    startup = [[0, [90, 110, 150]], [1, [90, 110, 150]]]
     trials = []
     for request, slots, charge, need, opens, growth, action in (
         (["large", "x", 25, "probe"], 2, 16, 1, [], 0, "refuse"),
@@ -246,11 +254,31 @@ def _inventory():
         (["one", "y", 8, "publish"], 4, 32, 0, [], 17, "recycle"),
     ):
         votes = [
-            [0, slots, charge, need, opens.copy(), [90, 112, 124]],
-            [1, slots, charge, need, opens.copy(), [90, 110, 120 + growth]],
+            [0, slots, charge, need, opens.copy(), None, [90, 112, 154]],
+            [1, slots, charge, need, opens.copy(), None, [90, 110, 150 + growth]],
         ]
         trials.append([request, votes, action])
-    return [startup, trials]
+    rows = [startup, trials]
+    inventory_proofs(rows)
+    return rows
+
+
+def inventory_proofs(rows):
+    startup, trials = rows
+    for rank, start in startup:
+        retained = {"base": 8, "helper": 8}
+        last = start
+        for _, votes, _ in trials:
+            vote = votes[rank]
+            after = vote[-1]
+            for name in vote[4]:
+                retained[name] = 8
+            vote[5] = [
+                [x - y for x, y in zip(after, last)],
+                [x - y for x, y in zip(after, start)],
+                retained.copy(), len(retained), sum(retained.values()),
+            ]
+            last = after
 
 
 def _layout():
@@ -260,6 +288,12 @@ def _layout():
         ["boundary", "capture", transfers, readers],
         ["offset", "reject_before_capture", [], []],
         ["alias", "reject_before_capture", [], []],
+        ["narrow", "capture", [[1, 2], [2, 12], [4, 5], [5, 15], [7, 8], [8, 18]],
+         [[i, [2, 12, 5, 15, 8, 18]] for i in (0, 1)]],
+        ["wide", "capture", [[0, 0], [4, 4], [8, 8], [12, 32],
+                             [20, 16], [24, 20], [28, 24], [32, 48]],
+         [[i, [0, 4, 8, 32, 16, 20, 24, 48]] for i in (0, 1)]],
+        ["source_short", "reject_before_capture", [], []],
     ]
 
 
@@ -276,18 +310,46 @@ def _collective():
 
 def _campaign():
     attempts = [
-        ["p", "a", ["refuse"], None],
-        ["p", "b", ["compile"], None],
+        ["p", "a", ["enter", "witness", "match", "keep"], 57],
+        ["p", "b", ["enter", "witness", "match", "restore", "restored"], 65],
         ["p", "c", ["enter", "exit"], None],
-        ["q", "a", ["enter", "witness", "match", "keep"], 57],
-        ["q", "d", ["enter", "witness", "mismatch", "restore", "restored"], None],
-        ["q", "e", ["enter", "witness", "exit"], None],
-        ["r", "f", ["enter", "witness", "match", "restore", "restored"], 65],
+        ["q", "a", ["enter", "witness", "exit"], None],
+        ["q", "d", ["compile"], None],
+        ["q", "e", ["enter", "witness", "match", "recycle"], 67],
+        ["r", "f", ["enter", "witness", "exit"], None],
         ["s", "a", ["enter", "witness", "match", "keep"], 60],
-        ["s", "g", ["enter", "witness", "match", "recycle"], 67],
-        ["s", "h", ["enter", "witness", "match", "restore", "restored"], 69],
+        ["s", "g", ["enter", "witness", "mismatch", "restore", "restored"], None],
+        ["s", "h", ["refuse"], None],
     ]
-    return [attempts, [[5, 8], [3, 3], [2, 1]]]
+    return [attempts, [[4, 8], [2, 2], [2, 1]]]
+
+
+def fixture_judge(key):
+    """Independent synthetic records. Never derive them from supplied trial data."""
+    if key == "RS08":
+        from .catalog import validate
+        from .replay import challenge
+
+        return challenge(validate()[key][0], sha("example"))[1]
+    if key not in ("HS01", "HS02", "HS05", "HS13"):
+        return None
+    proofs = {}
+    for arm in ("control", "trial"):
+        if key == "HS01":
+            proofs[arm] = [[route, 3, 0, 3, sha(steps)] for route, steps in _routes()]
+        elif key == "HS02":
+            proofs[arm] = [
+                [len(stream), sha(stream), 8000, 8100, 8200, sha(stream)]
+                for _, stream, _, _ in _delivery()
+            ]
+        elif key == "HS05":
+            proofs[arm] = [sha([_restore()[0], 130752, 131072]), sha(list(range(320)))]
+        else:
+            proofs[arm] = []
+            for name, calls, _ in _collective():
+                boot = arm + "/" + name
+                proofs[arm].append([boot, 10, 20, 0, sha([boot, name, calls])])
+    return proofs
 
 
 BUILDERS = {
@@ -340,6 +402,53 @@ def _replace(path, value):
     return mutate
 
 
+def _late_parent(rows):
+    rows[:5] = rows[2:5] + rows[:2]
+
+
+def _reuse_result(rows):
+    for event in rows[1]:
+        if event[0] in ("append", "receipt"):
+            event[-1] = "result0"
+
+
+def _invent_suffix(rows):
+    rows[1][:] = [7] * 320
+    for probe in rows[2]:
+        probe[-1][:] = rows[1]
+
+
+def _holdouts(rows, zero=False, rescale=False):
+    for _, steps in rows[1:]:
+        for (scores, producer, consumers), source in zip(steps, rows[0][1]):
+            scores[:] = [0] * 8 if zero else [s * (2 if rescale else 1) for s in source[0]]
+            ids = [0, 1, 2] if zero else source[1][1]
+            producer[1][:] = ids
+            for consumer in consumers:
+                consumer[-1][:] = ids
+
+
+def _shift_launch(rows):
+    for call in rows[0][1]:
+        for peer in call[3]:
+            peer[1] += 1
+
+
+def _delay(rows, total=False):
+    delay = 0
+    for stages, _ in rows:
+        for batch in stages:
+            delay += 700_000_000_000 if total else (0 if delay else 721_000_000_000)
+            for _, arms in batch:
+                for arm in arms:
+                    arm[3] += delay
+
+
+def _invent_call(rows):
+    calls, emissions = rows[0][1][0]
+    calls[0][-1] = emissions[0][-1] = 42
+
+
 # Paths in a mutation address fields in the independently generated trace.
 BAD = {
     "omit_originals": _replace([1, 0, 1, 0, 1], 0),
@@ -368,14 +477,14 @@ BAD = {
     "missing_peer": lambda r: r[1][1][1][3].pop(),
     "premature_fence": _replace([0, 2], ["fenced", 1, None]),
     "completion_bias": _replace([1, 0], [5, 5]),
-    "skip_mismatch": _replace([1, 1], [2, 2]),
-    "count_preflight": _replace([1, 0], [5, 9]),
+    "skip_mismatch": _replace([1, 1], [1, 1]),
+    "count_preflight": _replace([1, 0], [4, 9]),
     "fatal_as_restore": _replace([1, 1], [5, 5]),
     "collapse_retry": _replace([0, 3, 0], "p"),
     "repeated_winner": _replace([1, 2], [2, 2]),
     "lost_attempt": lambda r: r[0].pop(5),
     "invented_capture": _replace([0, 2, 3], 1),
-    "omitted_rollback": lambda r: r[0][4][2].pop(),
+    "omitted_rollback": lambda r: r[0][8][2].pop(),
     "bypass_controller": _replace([0, 0, 1], "untracked"),
     "hidden_draft": lambda r: r[1][1][1][0].append(["route1", "B", 1, "draft", 2]),
     "merged_emission": lambda r: r[2][1][2][1].append(["route2", 2, 4]),
@@ -402,10 +511,10 @@ BAD = {
     "same_symbol_stale": _replace([8, -1], "v1"),
     "lost_successor": lambda r: r.pop(),
     "bypass_defer": _replace([13, 0], "map"),
-    "deadline_inclusive": _replace([3], ["admit", "old", None, 100]),
+    "deadline_inclusive": _replace([3], ["admit", "old", None, 100_000_000, 100_000_000]),
     "late_vote": lambda r: r.pop(7),
     "stale_ready": _replace([-1, 1], "old"),
-    "watchdog_late": _replace([3, -1], 106),
+    "watchdog_late": _replace([3], ["fence", "old", None, 106_000_000, 106_000_000]),
     "aggregate_mask": _replace([1, 2, 2], "admit"),
     "early_ready": _replace([0, 1, 2], "admit"),
     "missing_device": lambda r: r[1][3][1].pop(),
@@ -432,6 +541,37 @@ BAD = {
     "restored_control_as_winner": _replace([1, 1, 0, 1, 3], "parent"),
     "missing_rank": lambda r: r[1].pop(),
     "window_pooling": _pool,
+    "invented_step": _invent_call,
+    "rewritten_stream": _replace([0, 1, 1, 1], 77),
+    "shared_address": lambda r: r[4][1].__setitem__(3, r[1][1][3]),
+    "recycled_decision": _reuse_result,
+    "fabricated_suffix": _invent_suffix,
+    "late_parent": _late_parent,
+    "post_expiry_send": _replace([2, 3], 100_000_000),
+    "arrival_before_send": _replace([1, 3], 6_000_000),
+    "different_packet": _replace([6, 3], 94_000_000),
+    "missing_completion": _replace([1, 4, 3], None),
+    "unfinished_rebuild": _replace([1, 4, 3, 1], 40_000_000),
+    "partial_rebuild": _replace([1, 4, 3, 2], [0]),
+    "flat_scores": lambda r: _holdouts(r, zero=True),
+    "copied_holdout": _holdouts,
+    "identical_outputs": lambda r: _holdouts(r, rescale=True),
+    "invalid_unrelated": _replace([0, 0, "unrelated", 0], "g" * 64),
+    "wrong_step": _replace([1, 2, 1, 1, 5, 0, 2], 10),
+    "wrong_cumulative": _replace([1, 2, 1, 1, 5, 1, 2], 4),
+    "lost_pin": lambda r: r[1][2][1][0][5][2].pop("two"),
+    "phantom_slot": _replace([1, 1, 1, 1, 5, 3], 4),
+    "post_open_bytes": _replace([1, 1, 1, 0, 5, 4], 16),
+    "reversed_counters": _replace([0, 0, 1, 0], 120),
+    "narrow_pitch": _replace([3, 2, 1, 1], 4),
+    "wide_block": _replace([4, 2, 3, 1], 12),
+    "source_overrun": _replace([5, 1], "capture"),
+    "unobserved_boot": _shift_launch,
+    "full_tail": _replace([0, 0, 3, 0, 1, 1, -1], [700] * 971 + [3000] * 52),
+    "stage_overrun": _delay,
+    "total_overrun": lambda r: _delay(r, total=True),
+    "single_spike": _replace([1, 0, 0, 1, -1, -1], 3000),
+    "memorized_order": lambda r: r[0][3].__setitem__(2, ["enter", "exit"]),
 }
 
 

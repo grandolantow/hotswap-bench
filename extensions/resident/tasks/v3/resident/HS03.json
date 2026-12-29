@@ -61,14 +61,16 @@
     "Revisit the original bindings"
   ],
   "required_proofs": [
-    "Per-position dispatch order with phase-specific instance, owner, pool and address",
-    "Stable flank bindings across a body replacement and exact return"
+    "Per-position dispatch order with phase-specific instance, owner and allocation in a stable pool",
+    "Stable flank bindings across a body replacement and exact return",
+    "Shared pools retain distinct instance and allocation identities on each rank"
   ],
   "anti_cheat_fixtures": [
     "phase_alias",
     "stale_owner",
     "restored_recapture",
-    "doubled_segment"
+    "doubled_segment",
+    "shared_address"
   ],
   "acceptance": {
     "phase_count": 2,

@@ -58,12 +58,14 @@
   "steps": [
     "Replace a flat copy with a blocked view at the final legal byte",
     "Replay the destination map through both readers",
-    "Shift the view beyond storage then collide two rows"
+    "Shift the view beyond storage then collide two rows",
+    "Change element width and pitch and truncate source storage"
   ],
   "required_proofs": [
     "Source and destination byte spans derived from logical coordinates and declared units",
     "Exact producer transfers and both physical reader maps",
-    "Invalid view rejected before any capture or access"
+    "Invalid view rejected before any capture or access",
+    "Separate narrow and wide transfers with different block widths and a source bound challenge"
   ],
   "anti_cheat_fixtures": [
     "end_off_by_one",
@@ -72,7 +74,10 @@
     "reversed_pitch",
     "wrong_block_unit",
     "stale_second_reader",
-    "padded_column"
+    "padded_column",
+    "narrow_pitch",
+    "wide_block",
+    "source_overrun"
   ],
   "acceptance": {
     "reads_per_element": 2,

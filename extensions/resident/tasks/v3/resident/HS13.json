@@ -55,7 +55,6 @@
   ],
   "cross_cutting_gates": [
     "G-EXEC",
-    "G-COLD",
     "G-LEDGER"
   ],
   "steps": [
@@ -66,7 +65,8 @@
   "required_proofs": [
     "Rank-complete traces keyed by launch, collective window and call ordinal",
     "Missing-peer sets derived from simultaneous epoch cohorts",
-    "No replay or timing credit after a split before the first replay"
+    "No replay or timing credit after a split before the first replay",
+    "Independent fresh process identity and launch time before first call with zero persistent cache reads"
   ],
   "anti_cheat_fixtures": [
     "epoch_flattened",
@@ -76,7 +76,8 @@
     "silent_retry",
     "invented_timing",
     "missing_peer",
-    "premature_fence"
+    "premature_fence",
+    "unobserved_boot"
   ],
   "acceptance": {
     "epoch_step": 1,

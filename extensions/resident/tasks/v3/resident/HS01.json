@@ -63,13 +63,15 @@
   ],
   "required_proofs": [
     "Ordered controller edges including the initial request",
-    "Call-to-delivery bijection under the routed revision"
+    "Call-to-delivery bijection under the routed revision",
+    "Independent full-route call and emission census with ordered step digest"
   ],
   "anti_cheat_fixtures": [
     "bypass_controller",
     "hidden_draft",
     "merged_emission",
-    "stale_route"
+    "stale_route",
+    "invented_step"
   ],
   "acceptance": {
     "target_calls_per_step": 1,

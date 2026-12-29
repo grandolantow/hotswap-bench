@@ -41,17 +41,5 @@
       "s",
       "h"
     ]
-  ],
-  "scenarios": [
-    "refused",
-    "compile_only",
-    "capture_exit",
-    "keep",
-    "mismatch",
-    "witness_exit",
-    "reject",
-    "keep",
-    "pressure_stop",
-    "reject"
   ]
 }

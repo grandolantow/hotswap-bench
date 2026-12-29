@@ -64,16 +64,20 @@
   ],
   "required_proofs": [
     "Independent send, arrival and admission times on a half-open lease",
-    "A renewed vote set excluding delayed replies from the expired lease"
+    "A renewed vote set excluding delayed replies from the expired lease",
+    "Separate vote send and arrival times with the original send preserved on redelivery"
   ],
   "anti_cheat_fixtures": [
     "deadline_inclusive",
     "late_vote",
     "stale_ready",
-    "watchdog_late"
+    "watchdog_late",
+    "post_expiry_send",
+    "arrival_before_send",
+    "different_packet"
   ],
   "acceptance": {
-    "max_fence_delay_ns": 5,
+    "max_fence_delay_ns": 5000000,
     "expired_admissions": 0
   },
   "healthy_control": {

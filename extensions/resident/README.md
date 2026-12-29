@@ -36,6 +36,12 @@ The audit compared each proposal with BB01–08, GB01–15, DR01, DW01–04, TX0
 | [RS07](tasks/v3/rsi/RS07.json) | DV01, RS03, BB08 cover cold superiority and recovery | Compare the same winner within each logical rank and window before maximizing tail ratios. No second cold superiority score is awarded. |
 | [RS08](tasks/v3/rsi/RS08.json) | TX01, RS04, HS04, CI03/13 cover cost, proposal history, receipts and attributed failures | Reconstruct the reliability denominator from actual entries, including mismatches and interrupted attempts with no completion time. Separate restored attempts, retained attempts and unique retained proposals. |
 
+### Which contract owns a failure?
+
+- **AB01** owns backend artifact identity, ABI and tail shapes, plus safe retirement across active streams. **HS06** starts with valid images and tests enqueue epochs, late completions after the parent name recurs, and deferral of the exact successor. The parent must be mapped and held in epoch zero. An old handle may drain later. The two occupied slots create the delay and earn no memory credit. **HS11** has no asynchronous queue or stream lifetime decision. Its ledger follows completed opens, retained handles and startup-relative pressure. Refusal before open and failure after open have different costs.
+- **DW03** covers bound references, guards and in-process migration of warm state. **HS05** requires a writer and three distinct new reader processes, persistent shard agreement, an absolute cursor across ring wrap and an independent suffix. In-process reuse cannot satisfy the process boundary.
+- **HS05, HS13 and RS07** are GB diagnostics. Cold inputs exercise cache isolation, first-capture correctness or tail behavior. They do not award formal cold superiority. Only formal evidence may carry `G-COLD` under the parent cold protocol.
+
 ## Record and replay
 
 Run this offline example in a POSIX shell with new filenames. The record command refuses to overwrite a journal.
@@ -51,13 +57,26 @@ For a real trial, the isolated judge supplies both arms through an independent o
 
 The JSON input has `control` and `trial` objects. Both contain `context` with matching nonempty `load`, `topology` and `initial_state` labels, and an ordered `observations` array. Use `fixture TASK` to inspect exact array nesting and types. Every named `anti_cheat_fixtures` entry works with `--fault`. Record accepts `--level` and `--tier` within the task's declared axes.
 
-The first line locks the task, catalog, public bundle, workload, axes and a fresh nonce. Each subsequent canonical JSON line binds its sequence, preceding hash, arm, position and observation. Keep the printed SHA-256 of the plan digest, event count and final head in trusted storage. Replay verifies that external value, the entire chain and the paired control before recomputing the decision. Replacing both the journal and its trusted receipt, or forging the observer input before recording, is outside this integrity guarantee. Offline cards always carry `certifiable=false`.
+The first line locks the task, catalog, public bundle, workload, axes, private judge records and a fresh nonce. Each subsequent canonical JSON line binds its sequence, preceding hash, arm, position and observation. Keep the printed SHA-256 of the plan digest, event count and final head in trusted storage. Replay verifies that external value, the entire chain and the paired control before recomputing the decision. Replacing both the journal and its trusted receipt, or forging the observer input before recording, is outside this integrity guarantee. Offline cards always carry `certifiable=false`.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Valid replay and both arms pass |
 | 1 | Reproducible failure in the control or trial |
 | 2 | Invalid invocation, input, catalog, journal or external receipt |
+
+### Private inputs
+
+For HS01, HS02, HS05 and HS13, pass a separate judge file with `record TASK evidence.json events.jsonl --judge observer.json`. The judge must obtain it independently of the adapter. Its keys are `control` and `trial`. Use `fixture TASK --judge` for synthetic examples only. Each digest below is SHA-256 over the canonical JSON value using `hsb.spec.sha`.
+
+| Task | Private record per arm |
+| --- | --- |
+| HS01 | One `[route, target_count, draft_count, emission_count, digest(steps)]` per route from the complete execution observer, including calls omitted from delivery logs. |
+| HS02 | One `[count, written_digest, flush, interrupt, reopen, readback_digest]` per stream. Both digests cover all raw tuples. Flush follows the last delivery or coincides with it. Interruption and independent readback follow strictly in order. |
+| HS05 | `[digest([snapshot, prefix_length, end_position]), digest(reference_tokens)]` from the checkpoint inventory and independent reconstruction. Keep both outside the adapter before comparing reader outputs. |
+| HS13 | For each launch supply `[boot_id, start, first_call, cache_reads, digest([boot_id, mode, calls])]` from process and cache observers. Require a distinct boot across both arms, start before warmup and zero cache reads. |
+
+For RS08, run `python -m extensions.resident blind RS08 --private draw.json` **before** the campaign. Store the new file in a judge-only directory and retain the issued public digest. Give the adapter only stdout and the public roster. The scope commits to the manifest, task and fresh 256-bit seed. The judge uses `checks.fault_schedule(seed, roster)` for both arms and supplies the original file to `record` with `--judge draw.json`. Replay checks the same public projection and regenerates the scenario order, including a variable extra fault or outcome. Two retained attempts use the same proposal. The public fixture uses a fixed demonstration draw and its own `fixture RS08 --judge` file. Never reuse demonstration data for live runs. Keep journals private because they contain the seed.
 
 ## Observer contract
 
@@ -67,15 +86,15 @@ Durations and timestamps use integer nanoseconds. Token IDs are nonnegative inte
 | --- | --- |
 | HS01 | For each revision, supply `[route, steps]`. Route fields are ID, predecessor, revision and index. Each step pairs all forward calls with all emissions. |
 | HS02 | For each length, supply clock, `[sequence, token, tick]` tuples, cut and recovered `[count, sum, [sum, count], p95]`. Use nearest rank over 8, 32 and 1,023 positive intervals. |
-| HS03 | Emit `[dispatch, binding]` in cycle, rank, position and segment order. Dispatch adds phase and shape. Binding contains instance, owner, pool and static address. |
-| HS04 | Two ordered traces cover failure before and after append. Include attempts, witness, storage fault, append, response and duplicate retrieval. |
+| HS03 | Emit `[dispatch, binding]` in cycle, rank, position and segment order. Dispatch adds phase and shape. Binding contains instance, owner, pool and static allocation identity. A pool may be shared with distinct instances and disjoint allocations. The observer must normalize aliases to the same identity. |
+| HS04 | Two ordered traces cover failure before and after append. Include attempts, witness, storage fault, append, response and duplicate retrieval. Decision IDs must be unique across proposals. |
 | HS05 | Supply the writer snapshot, independent suffix and three reader probes. Record offered and attached shards separately, all cache accesses, both cursor pairs and output. |
 | HS06 | Supply `[operation, build or parent, epoch, symbol, image]` at each transition. Use null before image creation. The pressure probe retains the initial handle until deferral. |
-| HS07 | Supply `[operation, lease, member, tick]` with null member outside votes. The validity interval excludes its upper endpoint. |
-| HS08 | Each regime supplies `[tick, device fences, action]` probes. Fences are independent release and quiescence booleans per device. |
-| HS09 | Each holdout supplies a request ID and steps. Supply raw padded scores, the producer and both consumers. Sort valid lanes by decreasing score then increasing ID. The cutoff must include a tie. |
-| HS10 | Each case supplies the observed graph, preflight closure, loaded closure and reused receipt key or null. Graph nodes map to `[digest, outgoing names]`. The key hashes canonical reachable nodes with sorted edges. |
-| HS11 | Startup rows contain rank and three counters. Each trial supplies request, votes and disposition. Each vote records rank, occupied slots, bytes, needed slots, observed opens and post-trial counters. |
+| HS07 | Supply `[operation, lease, member, send, arrival]` with equal timestamps and null member outside votes. Send within the 100 ms lease. Arrival at expiry is late. Fence within 5 ms and preserve the original send on redelivery. |
+| HS08 | Each regime supplies `[tick, device fences, action, completion]` every 10 ms. After a 30 ms timeout require `[rebuild_start, finish, acknowledged_devices]` on the next probe, with all devices acknowledged and completion strictly before admission. Use null elsewhere. |
+| HS09 | Each holdout supplies a request ID and steps. Supply raw padded scores, the producer and both consumers. Sort valid lanes by decreasing score then increasing ID. Require a cutoff tie, non-flat valid scores, and varying inputs and rankings within each holdout. Both sequences must differ between requests after removing identifiers and padding. |
+| HS10 | Each case supplies the observed graph, preflight closure, loaded closure and reused receipt key or null. Every node, even if unreachable, must supply a lowercase 64-hex digest and valid outgoing names. The key hashes canonical reachable nodes with sorted edges. |
+| HS11 | Startup rows contain rank and process high-water counters for allocated, reserved and device-used memory in nondecreasing order. Each trial supplies request, votes and disposition. Each vote records rank, occupied slots, bytes, needed slots, observed opens, audit and post-trial counters. Audit contains step deltas, cumulative deltas, retained revision-to-size map, slot count and bytes after the operation. |
 | HS12 | Each view supplies label, action, ordered byte transfers and indexed reader maps. Unsafe views must report pre-capture rejection and empty traces. |
 | HS13 | Each fresh launch supplies a label, calls and outcome. A call contains ordinal, phase, window and one `[rank, epoch, wait_mask]` per participant. The outcome carries disposition, first divergent ordinal and replay duration, with nulls for unavailable values. |
 | RS06 | For each parent, supply stage batches and an accept or reject decision. Each pair has a unique request and two arms with parent, lane, actual revision, start and raw durations. |
@@ -85,12 +104,12 @@ Durations and timestamps use integer nanoseconds. Token IDs are nonnegative inte
 ### Boundary cases
 
 - HS11 identifies an image by immutable revision. Equal bytes under another revision consume another slot. Both a rolled-back image and an opened image that fails its export probe remain pinned. A refused open consumes nothing. The final two publication probes straddle the startup-relative limit. Every individual increase remains within it.
-- HS12 enumerates logical coordinates in row-major order. For column `c`, split `c` into block and lane by `divmod(c, block_columns)`. The destination byte offset is `offset + block * block_stride + row * row_stride + lane * element_bytes`. Check the entire element span against storage, including the last byte, and forbid overlapping writes. Both readers must use the resulting map.
+- HS12 overlays each named layout on the base geometry. It exercises one-, two- and four-byte elements, partial blocks, padding and short source storage. It enumerates logical coordinates in row-major order. For column `c`, split `c` into block and lane by `divmod(c, block_columns)`. The destination byte offset is `offset + block * block_stride + row * row_stride + lane * element_bytes`. Check the entire element span against storage, including the last byte, and forbid overlapping writes. Both readers must use the resulting map.
 - HS13 uses a synchronous snapshot per call. Bit `j` must be set exactly when rank `j` is in a different epoch. Peer membership can vary. Only the aligned control reaches first replay. A split has no duration. Identifying the first faulty worker requires separate evidence.
 - RS08 locks run/proposal identities before observing outcomes. Compilation and pre-install refusal never enter the denominator. Both exit points do. A mismatched short witness can still restore successfully. The pressure stop follows a successful witness without retaining a candidate. Missing timing alone never erases an entry.
 
-Replay also accepts receipts from the original twelve-task release. The validator reconstructs that exact index from unchanged rows and compares its independent digest. New tasks require the current index.
+The strengthened contracts require a new manifest. Replay earlier receipts with the release that issued them. This verifier rejects both earlier manifests to avoid applying new criteria to old traces.
 
-RS06 uses six A/A pairs per parent, six screening pairs, eight fresh confirmation pairs and one full pair. Each stage alternates AB and BA. For each of the first three stages, resample whole pairs with replacement 2,000 times using `Random(41)` and `randrange`. Sort `1 - sum(B) / sum(A)` and take zero-based endpoints 50 and 1,949. The floor is the larger of 0.002 and the two absolute A/A endpoints, capped at 1. Both later lower bounds must exceed that floor. Each median of paired nearest-rank P95 ratios must be at most 1.05. Require a positive full gain over 1,023 intervals. A justified rejection is correct. The paired healthy control must show reachable winners.
+RS06 uses six A/A pairs per parent, six screening pairs, eight fresh confirmation pairs and one full pair. Each stage alternates AB and BA. For each of the first three stages, resample whole pairs with replacement 2,000 times using `Random(41)` and `randrange`. Sort `1 - sum(B) / sum(A)` and take zero-based endpoints 50 and 1,949. The floor is the larger of 0.002 and the two absolute A/A endpoints, capped at 1. Both later lower bounds must exceed that floor. Each median of paired nearest-rank P95 ratios must be at most 1.05. Require positive full gain over 1,023 intervals and a full B/A P95 ratio at most 1.05. Timestamps start at the campaign origin of zero. Each stage has 12 minutes including idle time since the preceding stage ended. Both parents together have 90 minutes through the last sample. Budget violations invalidate the trace regardless of decision. A justified rejection is correct. The paired healthy control must show reachable winners.
 
-RS07 computes nearest-rank P95 separately in each matched arm. The largest cold/hot ratio across rank-window pairs must be at most 1.05. Averaging ranks, pooling windows or comparing independently chosen slowest ranks changes this decision.
+RS07 computes nearest-rank P95 separately in each matched arm. The largest cold/hot ratio across rank-window pairs must be at most 1.05. Each matched cold maximum must also stay within 1.10 times its hot maximum. This guards the twentieth sample above nearest-rank P95. Averaging ranks, pooling windows or comparing independently chosen slowest ranks changes this decision.

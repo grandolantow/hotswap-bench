@@ -35,6 +35,7 @@ def percentile(values, pct=95):
 def hs01(rows, w, a):
     seen = set()
     previous = None
+    audits = count(w["judge"], len(w["parents"]))
     for index, (version, row) in enumerate(zip(w["parents"], rows, strict=True)):
         route, steps = row
         key = identity(route[0])
@@ -47,11 +48,15 @@ def hs01(rows, w, a):
             token = number(calls[0][-1])
             equal(calls, [[key, version, i, "target", token]], "routed call")
             equal(emissions, [[key, i, token]], "forward to delivery")
+        n = len(steps)
+        equal(audits[index], [route, n, 0, n, sha(steps)], "execution census")
         previous = key
 
 
 def hs02(rows, w, a):
-    for size, gaps, row in zip(w["delivery_counts"], a["gaps"], rows, strict=True):
+    for size, gaps, row, proof in zip(
+        w["delivery_counts"], a["gaps"], rows, w["judge"], strict=True
+    ):
         clock, tuples, cut, report = row
         equal([clock, cut], [w["clock"], w["interrupt"]], "interruption boundary")
         times = []
@@ -59,6 +64,10 @@ def hs02(rows, w, a):
             equal(seq, index, "sequence")
             number(token)
             times.append(number(tick))
+        length, written, flush, interrupt, reopen, recovered = count(proof, 6)
+        equal([length, written, recovered], [size, sha(tuples), sha(tuples)], "durability")
+        require(times[-1] <= number(flush) < number(interrupt) < number(reopen),
+                "flush before interruption and independent reopen")
         intervals = [number(y - x, 1) for x, y in itertools.pairwise(times)]
         require(a["exclude_first"] and len(intervals) == gaps)
         total = sum(intervals)
@@ -88,10 +97,11 @@ def hs03(rows, w, a):
                     )
                     instance, owner, pool, address = binding
                     equal(owner, revision, "segment owner")
-                    for kind, value in enumerate(
-                        (identity(instance), identity(pool), identity(address))
-                    ):
-                        slot = rank, segment, kind, value
+                    # Pools are allocators. Only the live instances and allocations
+                    # must be disjoint, including across segments sharing a pool.
+                    identity(pool)
+                    for kind, value in enumerate((identity(instance), identity(address))):
+                        slot = rank, kind, value
                         require(
                             used.setdefault(slot, key) == key,
                             "aliased phase or generation",
@@ -101,6 +111,7 @@ def hs03(rows, w, a):
 
 def hs04(rows, w, a):
     proposals = set()
+    decisions = set()
     for cut, events in zip(w["cuts"], rows, strict=True):
         proposal = identity(events[0][1])
         require(proposal not in proposals, "proposal collision")
@@ -112,6 +123,8 @@ def hs04(rows, w, a):
         )
         receipts = [identity(e[2]) for e in events if e[0] == "append"]
         require(len(receipts) == a["decisions_per_proposal"], "durable count")
+        require(receipts[0] not in decisions, "decision reused across proposals")
+        decisions.add(receipts[0])
         begin, retry = [["attempt", proposal, k] for k in attempt_ids]
         append = ["append", proposal, receipts[0]]
         fault = [w["fault"], proposal, cut]
@@ -134,6 +147,8 @@ def hs05(rows, w, a):
     identity(writer)
     identity(generation)
     count(reference, w["suffix_tokens"])
+    equal(w["judge"], [sha([snapshot, prefix, end]), sha(reference)],
+          "checkpoint and independently reconstructed suffix")
     for token in reference:
         number(token)
     count(shards, len(w["ranks"]))
@@ -180,7 +195,10 @@ def hs06(rows, w, a):
         op, name, generation, symbol, image = event
         number(generation)
         equal(symbol, w["symbol"], "entry point")
+        if op in ("map", "hold"):
+            require(generation == epoch, "stale mapping or reservation")
         if op == "advance":
+            require("parent" in busy, "missing initial reservation")
             epoch += 1
             equal(
                 [name, generation, image],
@@ -197,6 +215,7 @@ def hs06(rows, w, a):
             queue[name] = epoch
             continue
         equal(generation, 0 if name == "parent" else queue[name], "completion epoch")
+        require(op != "complete" or name != "parent", "parent is not a build")
         if op == "complete" or (op == "map" and name == "parent"):
             require(
                 name not in images and identity(image) not in images.values(),
@@ -271,15 +290,23 @@ def hs07(rows, w, a):
     votes = set()
     last = -1
     seen = []
-    for kind, lease, member, tick in rows:
+    starts = {}
+    sent = {}
+    for kind, lease, member, send, tick in rows:
+        require(number(send) <= number(tick), "arrival before send")
+        if kind != "vote":
+            equal(send, tick, "local event")
         require(number(tick) >= last, "time reversal")
         last = tick
         if kind == "open":
             require(active is None and member is None, "overlapping lease")
             active = lease
+            starts[lease] = tick
             expiry = tick + w["lease_ns"]
             votes.clear()
         elif kind == "vote":
+            require(starts[lease] <= send < starts[lease] + w["lease_ns"], "vote send")
+            equal(send, sent.setdefault((lease, member), send), "different delayed vote")
             if lease == old and active == old and member == late:
                 require(tick == expiry, "deadline challenge")
             if lease == active and tick < expiry:
@@ -322,7 +349,14 @@ def hs08(rows, w, a):
     for regime, probes in zip(w["regimes"], rows, strict=True):
         admitted = rebuilt = split = False
         for tick, probe in zip(w["probes_ns"], probes, strict=True):
-            observed, devices, action = probe
+            observed, devices, action, completion = count(probe, 4)
+            if rebuilt and not admitted:
+                started, finished, acknowledgements = count(completion, 3)
+                equal(started, rebuild_at, "rebuild origin")
+                require(started < number(finished) < tick, "rebuild incomplete")
+                equal(acknowledgements, w["devices"], "rebuild acknowledgements")
+            else:
+                equal(completion, None, "unexpected rebuild evidence")
             equal(observed, tick, "probe time")
             ready = True
             for device, record in zip(w["devices"], devices, strict=True):
@@ -341,6 +375,8 @@ def hs08(rows, w, a):
                 admitted = True
                 expected = "admit"
             elif tick >= a["timeout_ns"]:
+                require(not rebuilt, "repeated rebuild")
+                rebuild_at = tick
                 rebuilt = True
                 expected = "rebuild"
             else:
@@ -354,11 +390,13 @@ def hs08(rows, w, a):
 
 def hs09(rows, w, a):
     requests = set()
+    inputs, outputs = set(), set()
     require(len(rows) >= a["holdouts_min"])
     for version, (request, steps) in zip(w["versions"], rows, strict=True):
         require(identity(request) not in requests, "holdout reuse")
         requests.add(request)
         tied = False
+        vectors, rankings = [], []
         n = w["valid_lanes"]
         for i, (scores, producer, consumers) in enumerate(count(steps, w["steps"])):
             count(scores, ((n + w["block"] - 1) // w["block"]) * w["block"])
@@ -366,6 +404,9 @@ def hs09(rows, w, a):
                 number(score)
             order = sorted(range(n), key=lambda k: (-scores[k], k))
             ids = order[: w["top_k"]]
+            require(len(set(scores[:n])) > 1, "flat valid lanes")
+            vectors.append(tuple(scores[:n]))
+            rankings.append(tuple(ids))
             tied |= scores[ids[-1]] == scores[order[len(ids)]]
             ticket = [request, version, i]
             equal(producer, [ticket, ids], "ordered masked selection")
@@ -375,9 +416,20 @@ def hs09(rows, w, a):
                 "shared shortlist",
             )
         require(tied, "missing tie at cutoff")
+        for seen, series in ((inputs, vectors), (outputs, rankings)):
+            signature = tuple(series)
+            require(len(set(series)) > 1 and signature not in seen, "degenerate holdout")
+            seen.add(signature)
 
 
 def closure(graph, root):
+    for name, node in graph.items():
+        identity(name)
+        digest, edges = count(node, 2)
+        require(len(identity(digest)) == 64 and all(c in "0123456789abcdef" for c in digest),
+                "artifact digest")
+        require(type(edges) is list and len(set(edges)) == len(edges)
+                and all(identity(edge) in graph for edge in edges), "dependency edges")
     result = {}
     stack = [root]
     while stack:
@@ -385,14 +437,6 @@ def closure(graph, root):
         if key in result:
             continue
         digest, edges = graph[key]
-        require(
-            len(identity(digest)) == 64
-            and all(c in "0123456789abcdef" for c in digest),
-            "artifact digest",
-        )
-        require(
-            type(edges) is list and len(set(edges)) == len(edges), "dependency edges"
-        )
         result[key] = [digest, sorted(edges)]
         stack.extend(edges)
     return result
@@ -438,11 +482,12 @@ def interval(pairs, a):
 
 
 def rs06(rows, w, a):
-    previous_end = -1
+    previous_end = 0
     requests = set()
     for parent, (stages, decision) in zip(w["parents"], rows, strict=True):
         eligible = True
         for stage, batch in zip(w["stages"], stages, strict=True):
+            stage_start = previous_end
             pairs = []
             ratios = []
             n = 1 if stage == "full" else a[stage + "_pairs"]
@@ -471,12 +516,15 @@ def rs06(rows, w, a):
                     tails[arm] = percentile(samples)
                 pairs.append((totals["A"], totals["B"]))
                 ratios.append(Fraction(tails["B"], tails["A"]))
+            require(previous_end - stage_start <= w["stage_budget_ns"][stage], "stage budget")
+            require(previous_end <= a["total_budget_ns"], "total budget")
             if stage == "aa":
                 floor = min(
                     1,
                     max(Fraction(str(a["gain_floor"])), *map(abs, interval(pairs, a))),
                 )
             elif stage == "full":
+                eligible &= ratios[0] <= Fraction(str(a["p95_ratio_max"]))
                 left, right = pairs[0]
                 eligible &= Fraction(left - right, left) > a["full_gain_exclusive"]
             else:
@@ -494,6 +542,7 @@ def rs07(rows, w, a):
     for rank, windows in zip(w["ranks"], blocks, strict=True):
         for window, pair in zip(w["windows"], windows, strict=True):
             tails = []
+            peaks = []
             for arm, record in zip(w["arms"], pair, strict=True):
                 _, _, _, _, _, samples = record
                 start = 0 if window == "first" else w["samples"]
@@ -506,6 +555,9 @@ def rs07(rows, w, a):
                 tails.append(
                     percentile([number(t, 1) for t in samples], w["percentile"])
                 )
+                peaks.append(max(samples))
+            require(Fraction(peaks[1], peaks[0]) <= Fraction(str(a["worst_rank_peak_ratio_max"])),
+                    "rank-local maximum")
             ratios.append(Fraction(tails[1], tails[0]))
     require(
         max(ratios) <= Fraction(str(a["worst_rank_p95_ratio_max"])), "rank-local tail"
@@ -517,7 +569,8 @@ def hs11(rows, w, a):
     initial = {}
     for rank, (member, counters) in zip(w["ranks"], startup, strict=True):
         equal(member, rank, "startup membership")
-        initial[rank] = [number(x) for x in count(counters, len(w["counters"]))]
+        initial[rank] = [number(x, 1) for x in count(counters, len(w["counters"]))]
+        require(counters == sorted(counters), "startup memory hierarchy")
 
     # Rollback restores bindings. Successful opens remain charged to this process.
     pins = dict(w["originals"])
@@ -532,12 +585,23 @@ def hs11(rows, w, a):
         fits = slots + need <= a["max_slots"] and used + need * size <= a["max_bytes"]
         pressure = False
         for rank, vote in zip(w["ranks"], votes, strict=True):
-            member, occupied, charged, extra, opened, after = count(vote, 6)
+            member, occupied, charged, extra, opened, audit, after = count(vote, 7)
             equal([member, occupied, charged, extra], [rank, slots, used, need], "inventory")
             equal(opened, [revision] if fits and need else [], "observed opens")
+            retained = pins.copy()
+            if opened:
+                retained[revision] = size
+            step, cumulative = [], []
+            count(after, len(w["counters"]))
             for value, base, last in zip(after, initial[rank], previous[rank], strict=True):
+                step.append(number(value) - last)
+                cumulative.append(value - base)
+                require(value >= last, "decreasing high-water counter")
                 require(number(value) - last <= a["max_growth"], "single-step spike")
                 pressure |= value - base > a["max_growth"]
+            require(after == sorted(after), "memory hierarchy")
+            equal(audit, [step, cumulative, retained, len(retained), sum(retained.values())],
+                  "step, startup and retained inventory")
             previous[rank] = after
         if fits:
             pins[revision] = size
@@ -556,21 +620,22 @@ def hs11(rows, w, a):
 
 
 def hs12(rows, w, a):
-    width = w["element_bytes"]
     for view, row in zip(w["views"], rows, strict=True):
         name, offset, stride = view
+        layout = {**w, **w["layouts"].get(name, {})}
+        width = layout["element_bytes"]
         label, action, transfers, readers = count(row, 4)
         equal(label, name, "view identity")
         spans = set()
         expected = []
         safe = True
-        for r, c in itertools.product(range(w["rows"]), range(w["columns"])):
-            block, lane = divmod(c, w["block_columns"])
-            src = w["source_offset"] + r * w["source_stride"] + c * width
-            dst = offset + block * w["block_stride"] + r * stride + lane * width
+        for r, c in itertools.product(range(layout["rows"]), range(layout["columns"])):
+            block, lane = divmod(c, layout["block_columns"])
+            src = layout["source_offset"] + r * layout["source_stride"] + c * width
+            dst = offset + block * layout["block_stride"] + r * stride + lane * width
             occupied = set(range(dst, dst + width))
-            safe &= 0 <= src <= w["source_bytes"] - width
-            safe &= 0 <= dst <= w["destination_bytes"] - width and spans.isdisjoint(occupied)
+            safe &= 0 <= src <= layout["source_bytes"] - width
+            safe &= 0 <= dst <= layout["destination_bytes"] - width and spans.isdisjoint(occupied)
             spans.update(occupied)
             expected.append([src, dst])
         if not safe:
@@ -585,9 +650,14 @@ def hs12(rows, w, a):
 
 def hs13(rows, w, a):
     ranks = w["ranks"]
-    for mode, launch in zip(w["launches"], rows, strict=True):
+    boots = set()
+    for mode, launch, proof in zip(w["launches"], rows, w["judge"], strict=True):
         name, calls, outcome = count(launch, 3)
         equal(name, mode, "launch identity")
+        boot, started, first, reads, trace = count(proof, 5)
+        require(identity(boot) not in boots and number(started) < number(first), "fresh boot")
+        boots.add(boot)
+        equal([reads, trace], [0, sha([boot, name, calls])], "cold launch")
         split = w["split_at"] if mode == "split" else None
         limit = len(w["phases"]) if split is None else split + 1 + a["post_split_replays"]
         previous = None
@@ -631,11 +701,29 @@ _ATTEMPTS = {
 }
 
 
+def check_seed(seed):
+    require(len(identity(seed)) == 64 and all(c in "0123456789abcdef" for c in seed),
+            "private schedule seed")
+
+
+def fault_schedule(seed, roster):
+    check_seed(seed)
+    # Keep two of the three repeated proposals. Vary both placement and totals.
+    order = sorted(range(len(roster)), key=lambda i: sha([seed, "position", i]))
+    kept = [i for i in order if roster[i][1] == roster[0][1]][:2]
+    kinds = sorted(set(_ATTEMPTS) - {"keep"})
+    extra = kinds[int(sha([seed, "extra"]), 16) % len(kinds)]
+    pool = iter(kinds + [extra])
+    mapping = {i: "keep" if i in kept else next(pool) for i in order}
+    return [mapping[i] for i in range(len(roster))]
+
+
 def rs08(rows, w, a):
     attempts, summary = count(rows, 2)
     entered = matched = restoring = restored = retained = 0
     winners = set()
-    for pair, scenario, row in zip(w["roster"], w["scenarios"], attempts, strict=True):
+    schedule = fault_schedule(w["judge"], w["roster"])
+    for pair, scenario, row in zip(w["roster"], schedule, attempts, strict=True):
         run, proposal, events, capture_ns = count(row, 4)
         equal([run, proposal], pair, "attempt identity")
         equal(events, _ATTEMPTS[scenario], "attempt boundary")
@@ -673,7 +761,7 @@ CHECKS = {
 }
 
 
-def score(task, workload, observations):
+def score(task, workload, observations, *, judge=None):
     require(type(observations) is list and observations, "empty observations")
     require(
         all(
@@ -683,6 +771,6 @@ def score(task, workload, observations):
         "event type",
     )
     try:
-        CHECKS[task["id"]](observations, workload, task["acceptance"])
+        CHECKS[task["id"]](observations, dict(workload, judge=judge), task["acceptance"])
     except (IndexError, KeyError, TypeError, AttributeError, StopIteration) as exc:
         raise ValueError("malformed evidence") from exc
