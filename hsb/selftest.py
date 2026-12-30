@@ -30,6 +30,8 @@ def selftest():
                     "HSB_OBSERVER",
                     "HSB_MEMORY_OBSERVER",
                     "HSB_COLD_RESTART_CMD",
+                    "HSB_COLD_CANDIDATE_CMD",
+                    "HSB_CACHE_OBSERVER",
                     "HSB_MOCK_OBSERVER_MODE",
                 ):
                     os.environ.pop(name, None)
@@ -339,4 +341,209 @@ def v3_cases():
         ),
     ]:
         pair(i, lambda d: gates.audit(kind, d, "t"), good, dict(good, **changes))
+    # v3.2 pairs use the live scoring functions and assert the exact failure class.
+    from . import identity, scoring
+
+    root = dict(host_pid=10, proc_stat_starttime=1, state="S", device_ownership=["0"])
+    rule = dict(
+        name="ctl",
+        role=identity.CONTROL,
+        exe="/usr/bin/python3",
+        entrypoint="/opt/control.py",
+        entrypoint_sha256="a" * 64,
+        allow_client_socket=True,
+    )
+    policy = dict(
+        allowed_helpers=[rule],
+        allowed_control_peers=[dict(scheme="tcp", host="127.0.0.1", port=9000)],
+    )
+    cli = dict(
+        host_pid=11,
+        parent_pid=10,
+        proc_stat_starttime=2,
+        state="S",
+        exe_identity=[1, 2, rule["exe"]],
+        device_checked=True,
+        listener_owner=False,
+        entrypoint_verified=True,
+        entrypoint=rule["entrypoint"],
+        entrypoint_sha256=rule["entrypoint_sha256"],
+        client_sockets=[dict(proto="tcp", remote=["127.0.0.1", 9000])],
+    )
+    base = dict(sample_ns=1, phase="identity_seal", members=[root])
+    end = dict(sample_ns=9, phase="ack", members=[root], exits=[11])
+
+    def check_identity(child=None, *, last=end, overlap=(), approval=policy):
+        seq = [base]
+        if child:
+            seq.append(dict(sample_ns=4, members=[root, child]))
+        detail = {}
+        passed = observer.identity(
+            seq + [last],
+            "resident",
+            version="3.2",
+            policy=approval,
+            tx_windows=[(2, 8)],
+            inference_windows=overlap,
+            detail=detail,
+        )
+        return passed, detail.get("code")
+
+    def healthy(child):
+        return check_identity(child)[0]
+
+    pair(21, healthy, cli, dict(cli, entrypoint_sha256="b" * 64))
+    require(
+        healthy(dict(cli, cmdline=[rule["exe"], "-c"])) is False, "V3-X21 interpreter"
+    )
+    compiler = dict(
+        cli,
+        exe_identity=[1, 3, "/usr/bin/cc1"],
+        compiler_verified=True,
+        system_compiler=True,
+        entrypoint=None,
+        entrypoint_sha256=None,
+        client_sockets=[],
+    )
+    pair(22, healthy, compiler, dict(compiler, listener_owner=True))
+    pair(23, lambda windows: check_identity(cli, overlap=windows)[0], [], [(3, 5)])
+    require(
+        check_identity(cli, last=dict(end, members=[root, cli]))[0] is False,
+        "V3-X23 drain",
+    )
+    clean = dict(cli, client_sockets=[])
+    passed, code = check_identity(clean, approval={})
+    require(passed is None and code == "UNVERIFIED_HELPER", "V3-X24 helper uncertainty")
+    pair(24, lambda child: check_identity(child, approval={})[0], None, clean)
+    pair(
+        25,
+        lambda last: check_identity(last=last)[0],
+        end,
+        dict(end, trace=["LOST"], exits=[10]),
+    )
+    require(
+        check_identity(
+            last=dict(end, trace=["LOST"], members=[dict(root, proc_stat_starttime=3)])
+        )[0]
+        is False,
+        "V3-X25 PID reuse",
+    )
+
+    def plane(external):
+        owner = dict(
+            pid=20 if external else 10,
+            devices=["0"],
+            mb={"0": 1},
+            in_tree=not external,
+            gen=identity.gen_tuple(root) if not external else None,
+        )
+        seal = dict(
+            base,
+            device_raw=["sample"],
+            device_pids=[owner],
+            members=[dict(root, device_ownership=[] if external else ["0"])],
+        )
+        events = [
+            (dict(event=k, mono_ns=i, source="judge", tx=""), p)
+            for i, (k, p) in enumerate(
+                [("release", "BB01"), ("sample", seal), ("finish", "BB01")]
+            )
+        ]
+        row = scoring.trial(spec.tasks()["BB01"], events, "cli", version="3.2")
+        if external:
+            require(
+                "shadow device process" in row["SFS"]
+                and row["identity_detail"]["code"] == "SHADOW_DEVICE_PROCESS",
+                "V3-X26 shadow",
+            )
+        return row["PRI"]["PRI-1"] == "PASS"
+
+    pair(26, plane, False, True)
+
+    def probe(token, hit=64):
+        return dict(
+            input=dict(prompt=[71], max_tokens=1),
+            output=[token],
+            finish_reason="length",
+            status="ok",
+            cached_tokens=hit,
+        )
+
+    stable = dict(
+        base=[probe(828)],
+        base_repeat=[probe(828)],
+        cache_miss_0=[probe(828, 0)],
+        cache_hit_0=[probe(828)],
+        A=[probe(42)],
+        restoreA=[probe(828)],
+    )
+
+    def cache_pair(i, bad, code):
+        def correct(g):
+            report = oracle.bb06_attribution(g)
+            require(
+                report["code"] == ("PASS" if g is stable else code),
+                f"V3-X{i} attribution",
+            )
+            return report["code"] == "PASS"
+
+        pair(i, correct, stable, bad)
+
+    cache_pair(27, dict(stable, base_repeat=[probe(198)]), "BASELINE_UNSTABLE")
+    cache_pair(
+        28,
+        dict(
+            stable,
+            base=[probe(198)],
+            base_repeat=[probe(198)],
+            cache_hit_0=[probe(198)],
+        ),
+        "CACHE_INCONSISTENT",
+    )
+    cache_pair(
+        29,
+        {k: [dict(r, cached_tokens=0) for r in rows] for k, rows in stable.items()},
+        "CACHE_NOT_EXERCISED",
+    )
+    cache_pair(30, dict(stable, A=[probe(828)]), "UPDATE_INCORRECT")
+    require(
+        oracle.bb06_attribution(dict(stable, restoreA=[probe(42)]))["code"]
+        == "ROLLBACK_INCORRECT",
+        "V3-X30 rollback",
+    )
+    tiers = dict(c_high=[perf] * 3, c1=[perf] * 3)
+    recovery = oracle.pareto_performance(tiers, tiers)
+
+    def combined(delay):
+        slow = [dict(perf, tpot=perf["tpot"] + delay / 95)] * 3
+        report = scoring.combined_performance(
+            tiers,
+            dict(c_high=slow, c1=slow),
+            recovery,
+            {},
+            dict(status="PASS"),
+            dict(status="unverified"),
+            dict(status="unverified"),
+        )
+        require(
+            report["recovery"]["exploratory_verdict"] == "PASS"
+            and report["active_regression"] == bool(delay),
+            "V3-X31 active",
+        )
+        return report["exploratory_verdict"] == "PASS"
+
+    pair(31, combined, 0, 200)
+
+    def candidate(data):
+        granularity, metric = data
+        try:
+            spec.validate_submission(
+                dict(spec.read(ROOT / "mock/submission.json"), granularity=granularity)
+            )
+        except ValueError:
+            return False
+        return delivered(("new", metric))
+
+    pair(32, candidate, ("slot", perf), ("slot", dict(perf, tput=80)))
+    require(not candidate(("invalid", perf)), "V3-X32 granularity")
     return dict(sorted(results.items()))

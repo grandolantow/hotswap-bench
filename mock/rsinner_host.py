@@ -23,6 +23,7 @@ class SerialLoop:
 class Fixture:
     def __init__(self, mode):
         self.mode = mode
+        self.prefix_blocks = set()
         loop = SerialLoop()
         self.serial = Owner(
             loop,
@@ -145,7 +146,15 @@ class Fixture:
         if d.get("op") == "health":
             return dict(ok=True, pid=os.getpid(), mode=self.mode)
         if self.mode == "serial":
-            return asyncio.run(self.serial.handle(d))
+            if d.get("op") == "cache_flush":
+                self.prefix_blocks.clear()
+                return dict(status="ok")
+            result = asyncio.run(self.serial.handle(d))
+            if d.get("op") == "infer":
+                key = tuple(d["prompt"][:64])
+                result["cached_tokens"] = len(key) if key in self.prefix_blocks else 0
+                self.prefix_blocks.add(key)
+            return result
         if d.get("op") == "snapshot":
             return self.ranks()
         if d.get("op") == "infer":

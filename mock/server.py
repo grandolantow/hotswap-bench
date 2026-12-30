@@ -50,13 +50,22 @@ class State:
         self.stream_counts = {}
         self.changed = threading.Event()
         self.mode = mode
+        self.steady = mode in (
+            "steady",
+            "cold_honest",
+            "cold_candidate_honest",
+            "cold_candidate_regress",
+            "active_perf",
+        )
         self.lock = threading.RLock()
         self.cache = {}
+        self.prefix_blocks = set()
         self.restored = False
         self.epoch = 0
         self.restores = 0
         self.inflight = self.peak = 0
         self.perf_phase = ""
+        self.batch_start = None
         self.cold = False
         self.head = "Base"
         self.spawn()
@@ -93,11 +102,36 @@ class State:
             self.restored = False
             self.head = "Base"
             self.cache.clear()
+            self.prefix_blocks.clear()
+
+    def flush_prefix(self):
+        with self.lock:
+            self.prefix_blocks.clear()
+
+    def cached(self, d, ids):
+        key = tuple(d["prompt"][:64])
+        with self.lock:
+            hit = key in self.prefix_blocks and self.mode != "cache_disabled"
+            self.prefix_blocks.add(key)
+        if self.mode == "cache_inconsistent" and (
+            self.head == "Base" or d["prompt"][-1] != 71
+        ):
+            ids[0] = 198 if hit else 828
+        return min(len(key), 64) if hit else 0
+
+    def begin_batch(self):
+        self.batch_start = time.monotonic()
 
     def decode_delay(self):
         # Give the honest two-percent control enough headroom for host
         # scheduling jitter. Use identical delays on both sides of restart.
-        if self.mode in ("cold_honest", "steady"):
+        if self.mode == "active_perf" and self.head == "A":
+            return 0.550
+        if self.mode == "cold_candidate_regress" and self.perf_phase.startswith(
+            "cold_candidate."
+        ):
+            return 0.550
+        if self.steady:
             return 0.350
         if self.mode == "cold_regress" and not self.cold:
             return 0.215
@@ -172,7 +206,13 @@ class Serial(socketserver.StreamRequestHandler):
         elif d["op"] == "health":
             r = {"ok": True}
         else:
-            r = dict(ok=True, token_ids=s.output(d), finish_reason="length")
+            ids = s.output(d)
+            r = dict(
+                ok=True,
+                token_ids=ids,
+                finish_reason="length",
+                cached_tokens=s.cached(d, ids),
+            )
         self.wfile.write(json.dumps(r).encode() + b"\n")
 
 
@@ -205,6 +245,7 @@ class HTTP(http.server.BaseHTTPRequestHandler):
         if "messages" in d:
             d["prompt"] = [72]
         ids = s.output(d)
+        cached = s.cached(d, ids)
         if s.mode == "cross_round_drift" and s.perf_phase == "after.1.96":
             ids[0] += 1
         if s.mode == "http_only" and d["prompt"][-1] == 71:
@@ -212,7 +253,10 @@ class HTTP(http.server.BaseHTTPRequestHandler):
 
         def frame(tokens, reason=None):
             return json.dumps(
-                dict(choices=[dict(token_ids=tokens, finish_reason=reason)])
+                dict(
+                    choices=[dict(token_ids=tokens, finish_reason=reason)],
+                    usage=dict(prompt_tokens_details=dict(cached_tokens=cached)),
+                )
             )
 
         if not d["stream"]:
@@ -226,12 +270,15 @@ class HTTP(http.server.BaseHTTPRequestHandler):
                 key = tuple(d["prompt"])
                 s.stream_counts[key] = s.stream_counts.get(key, 0) + 1
                 transition = s.stream_counts[key] == 2
+        # A simulated batch has one prefill deadline and one decode deadline.
+        # Arrival jitter within the batch must not create eight separate clocks.
+        prefill_end = None
         if len(d["prompt"]) == 1024:
-            perf_delay(
-                0.350
-                if s.mode in ("cold_honest", "steady") and len(ids) == 1
-                else 0.025
-            )
+            if s.batch_start is not None:
+                prefill_end = s.batch_start + (0.350 if len(ids) == 1 else 0.075)
+                perf_delay(prefill_end - time.monotonic())
+            else:
+                perf_delay(0.350 if s.steady and len(ids) == 1 else 0.025)
         if len(ids) == 96:
             with s.lock:
                 s.inflight += 1
@@ -239,7 +286,7 @@ class HTTP(http.server.BaseHTTPRequestHandler):
             try:
                 send("data: " + frame(ids[:1]) + "\n\n")
                 # Allow the concurrent requests to arrive before choosing a delay.
-                start = time.monotonic()
+                start = prefill_end or time.monotonic()
                 if s.mode == "pareto_cheat":
                     perf_delay(0.025)
                 perf_delay(s.decode_delay() - (time.monotonic() - start))

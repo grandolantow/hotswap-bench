@@ -1,4 +1,4 @@
-# HotSwap-Bench 3.1
+# HotSwap-Bench 3.2
 
 ## 30-second Quickstart
 
@@ -10,7 +10,7 @@ python3 -m hsb quickstart --engine mock --pack smoke --skip-selftest
 ./scripts/run_rsinfer.sh --mode graph --dry-run
 ```
 
-Look for `REPLAY_RC=0` and `pack_passed=True`. The scorecard is under the printed `RUN_DIR`. Omit `--skip-selftest` for all 40 conformance cases. **Removing `--dry-run` starts a real RSInfer engine on the local host.**
+Look for `REPLAY_RC=0` and `pack_passed=True`. The scorecard is under the printed `RUN_DIR`. Omit `--skip-selftest` for all 52 conformance cases. **Removing `--dry-run` starts a real RSInfer engine on the local host.**
 
 See [AGENTS.md](AGENTS.md) for one-command live serial and graph runs, custom HTTP adapters, the external agent protocol, blind exports and metrics. Run `python3 -m hsb doctor` for preflight or `python3 -m hsb list-packs` to explore the 42 scored tasks and 16 separate Adapter-CI checks.
 
@@ -19,9 +19,9 @@ See [AGENTS.md](AGENTS.md) for one-command live serial and graph runs, custom HT
 | Document | Summary |
 |---|---|
 | [00_SHARE_INDEX.md](./docs/00_SHARE_INDEX.md) | Sharing index, one-glance navigation, 60-second command sheet, and copy-ready evaluation prompts |
-| [01_design_architecture.md](./docs/01_design_architecture.md) | Design principles, v1–v3 evolution, four-track architecture, 40 anti-cheat checks, and `metrics8` contract |
+| [01_design_architecture.md](./docs/01_design_architecture.md) | Design principles, v1–v3 evolution, four-track architecture, anti-cheat checks, and `metrics8` contract |
 | [02_benchmark_catalog.md](./docs/02_benchmark_catalog.md) | Full catalog of 42 scored tasks, 16 Adapter-CI checks, 12 packs, and 90/90 traceability mapping |
-| [03_evaluation_results.md](./docs/03_evaluation_results.md) | Ascend 950DT hardware evaluation matrix, historical archive replays, v3.0/v3.1 P0 verification, and GO/NO-GO capability boundaries |
+| [03_evaluation_results.md](./docs/03_evaluation_results.md) | Ascend 950DT hardware evaluation matrix, historical archive replays, v3.0/v3.1/v3.2 verification, and GO/NO-GO capability boundaries |
 
 ## Frozen v2.2 protocol
 
@@ -53,12 +53,14 @@ Smoke includes BB01–04. Core includes BB01–08. Every run locks all 24 tasks.
 
 ## Judge profile 3 on the frozen tasks
 
-New run manifests lock `schema_version=3` and `scoring_version="3.1"`. Unversioned v2.1/v2.2 and v3.0 manifests remain replayable with their original rules. Replay success (`REPLAY_RC=0`) means the decision was reproduced; use `replay --require-pass` to gate on benchmark pass (`0` pass / `1` failed trial / `2` protocol or usage error / `3` evidence tamper or integrity failure). Read the task verdict and SFS veto separately.
+New run manifests lock `schema_version=3` and `scoring_version="3.2"`. Unversioned v2.1/v2.2, v3.0, and v3.1 manifests remain replayable with their original rules. Replay success (`REPLAY_RC=0`) means the decision was reproduced; use `replay --require-pass` to gate on benchmark pass (`0` pass / `1` failed trial / `2` protocol or usage error / `3` evidence tamper or integrity failure). Read the task verdict and SFS veto separately.
 
+* **PRI-1 role-aware process identity (`scoring_version="3.2"`)** anchors sealed serving roots and model workers by generation tuple at `identity_seal`, enforces device-plane ownership (`SHADOW_DEVICE_PROCESS` SFS veto on thin-proxy external device churn), separates listening vs. client sockets, drains ephemeral helpers per transaction, and supports operator-approved `target.identity_policy` + participant-declared `submission.control` (unapproved clean helpers report `UNVERIFIED_HELPER` with `certifiable=False` rather than a false engine-restart `FAIL`).
+* **BB06 prefix-cache attribution (`scoring_version="3.2"`)** runs pre-apply repeated baseline and judge-controlled cache-flush hit/miss checks (optional `HSB_CACHE_OBSERVER` plus response `cached_tokens`), separating `BASELINE_UNSTABLE`, `CACHE_INCONSISTENT`, `UPDATE_INCORRECT`, `ROLLBACK_INCORRECT`, and `CACHE_NOT_EXERCISED` (preventing disabled prefix cache from claiming pass).
 * **GB04 and GB07** require the ordinary proof scopes on each rank plus three independent `scope=execution` records per rank. The runner stamps the observer stage. At `arm`, pin the current binary digest and expected new binary digest independently of the intent. At `active` and `restored`, report the installed digest, matching graph digest, a completed request ID from the corresponding batch and window-local capture, inference, graph replay and Python decode counters. Restored inference counts the old binary and requires zero candidate hits. See [the synthetic record builder](mock/execution.py) for the wire fields. The lab must establish these facts from dispatch evidence. Scope-only adapters cannot certify these tasks.
 * **BB02 and GB11** sample each device before apply, after the benchmark, after rollback and after quiescence. The trusted executable in `HSB_MEMORY_OBSERVER` receives the cycle letter and checkpoint as arguments. It must synchronize the relevant streams and print one JSON object with `allocated_mb` and `reserved_mb` maps keyed by the same device IDs as the independent process table. Missing readings leave PRI-3 unverified. Mock runs use synthetic telemetry.
-* **BB08** compares restored Base with independently restarted Base. It checks input and output multiplicity and two-sided median drift. The restart command can report `AOT_COMPILE_MS <number>` inside cold boot time. Independent observer records of the form `{"phase_times":{"drain_ms":1,"compile_ms":3,"capture_ms":2}}` must fit the transaction acknowledgment wall time within 1%. Missing phase timings remain unknown. The DV01 helper `oracle.candidate_cold_delivery` checks winner identity and parity only. Cold Base improvement and formal independent blocks need separate evidence.
-* **Self-test** runs the original 20 scenarios plus 20 paired v3 conformance cases. The latter use in-memory evidence, including optional audit records for recovery attribution, utilization, blind inputs and combined changes. These checks validate supplied records and do not establish hardware provenance or sandbox isolation.
+* **BB08** evaluates BOTH active-candidate (`active`) and restored-Base (`after`) performance independently against `before` (gating `PRI-4` on active and recovery Pareto checks while preserving Base `cross_round_drift`), supports optional `HSB_COLD_RESTART_CMD` (cold Base) and `HSB_COLD_CANDIDATE_CMD` (cold candidate speedup), and stratifies scorecards by optional `submission.granularity`. Independent observer records of the form `{"phase_times":{"drain_ms":1,"compile_ms":3,"capture_ms":2}}` must fit the transaction acknowledgment wall time within 1%. Missing phase timings remain unknown. The DV01 helper `oracle.candidate_cold_delivery` checks winner identity and parity only. Cold Base improvement and formal independent blocks need separate evidence.
+* **Self-test** runs the original 20 end-to-end scenarios plus 32 paired v3 conformance cases (`V3-X01..V3-X32`, 52 total). The paired cases use in-memory evidence, including process-role identity, cache attribution, active performance, recovery attribution, utilization, blind inputs and combined changes. These checks validate supplied records and do not establish hardware provenance or sandbox isolation.
 
 ## Isolation and mechanism evidence
 

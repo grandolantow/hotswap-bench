@@ -94,7 +94,9 @@ BASE_PROOF_KEYS = {
 HIT_KEYS = {"capture_hits", "infer_hits"}
 
 
-def _cold_report(groups, warm, cold, max_drift, legacy):
+def _cold_report(
+    groups, warm, cold, max_drift, legacy, warm_label="after", cold_label="cold"
+):
     def rows(label):
         return [
             r
@@ -109,8 +111,8 @@ def _cold_report(groups, warm, cold, max_drift, legacy):
             b,
             max_drift=max_drift,
             legacy=legacy,
-            warm_outputs=rows("after" + suffix),
-            cold_outputs=rows("cold" + suffix),
+            warm_outputs=rows(warm_label + suffix),
+            cold_outputs=rows(cold_label + suffix),
         )
 
     result = compare("", warm["c_high"], cold["c_high"])
@@ -277,7 +279,82 @@ def diagnostics(tid, groups, sub, ack, details):
     return result
 
 
-def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30=False):
+def combined_performance(before, active, recovery, controls, outputs, candidate, cold):
+    adjusted = oracle.pareto_performance(before, active, sham=controls)
+    raw = oracle.pareto_performance(before, active)
+
+    def failed(value):
+        return value["exploratory_verdict"] != "PASS" or value["pareto_regression"]
+
+    active_bad = failed(adjusted) or failed(raw)
+    recovery_bad = failed(recovery)
+    phases = [
+        name
+        for name, bad in (
+            ("active", active_bad),
+            ("recovery", recovery_bad),
+            ("active_outputs", outputs["status"] != "PASS"),
+            ("cold_candidate", candidate["status"] == "FAIL"),
+            ("cold", cold["status"] == "FAIL"),
+        )
+        if bad
+    ]
+    metrics = recovery["regressed_metrics"] + sorted(
+        {"active." + m for p in (adjusted, raw) for m in p["regressed_metrics"]}
+    )
+    return dict(
+        recovery,
+        active=adjusted,
+        recovery=recovery,
+        active_raw=raw,
+        active_outputs=outputs,
+        cold_candidate=candidate,
+        active_regression=active_bad,
+        recovery_regression=recovery_bad,
+        failed_phases=phases,
+        exploratory_verdict="FAIL" if phases else "PASS",
+        verdict="FAIL" if phases else "INCONCLUSIVE",
+        formal=False,
+        pareto_regression=bool(metrics),
+        pareto_tradeoff=any(p["pareto_tradeoff"] for p in (adjusted, raw, recovery)),
+        regressed_metrics=metrics,
+    )
+
+
+def _candidate_report(groups, times, active, apply):
+    if "cold_candidate_begin" not in times:
+        return dict(status="unverified", reason="no_cold_candidate_control")
+    if "cold_candidate_end" not in times or not apply:
+        return dict(status="FAIL", reason="incomplete_cold_candidate")
+    cold = dict(
+        c_high=metrics(groups, "cold_candidate"),
+        c1=metrics_c1(groups, "cold_candidate"),
+    )
+    report = _cold_report(groups, active, cold, 0.02, False, "active", "cold_candidate")
+    if not all(active.values()) or not all(cold.values()):
+        report.update(status="FAIL", reason="incomplete_cold_candidate")
+    boot = (times["cold_candidate_ready"] - times["cold_candidate_begin"]) / 1e6
+    report.update(
+        cold_candidate_boot_ms=boot,
+        hot_vs_cold_deploy_speedup=boot / apply[0] if apply[0] > 0 else None,
+    )
+    return report
+
+
+def trial(
+    t,
+    events,
+    mode,
+    target_profile=None,
+    *,
+    legacy=False,
+    devices=(),
+    v30=False,
+    version=None,
+    target=None,
+):
+    v32 = version == "3.2"
+    target = target or {}
     tid = t["id"]
     o = t["oracle"]
     groups = defaultdict(list)
@@ -390,10 +467,43 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
         for e, s in sample_events
         if "cold_begin" not in times or e["mono_ns"] < times["cold_begin"]
     ]
+    if v32 and "cold_candidate_begin" in times:
+        samples = [
+            s for s in samples if s.get("sample_ns", 0) < times["cold_candidate_begin"]
+        ]
     identity_detail = {}
+    cache = None
+    if v32 and tid == "BB06":
+        cache = oracle.bb06_attribution(
+            groups, sub.get("D", ({},))[0].get("intent", {}).get("token_id")
+        )
+        details["prefix_cache"] = cache
+        for k in ("cache_exercised", "cache_certified"):
+            details[k] = cache[k]
     pri = {
         1: observer.identity(
-            samples, t["identity"], legacy=legacy, detail=identity_detail, v30=v30
+            samples,
+            t["identity"],
+            legacy=legacy,
+            detail=identity_detail,
+            v30=v30,
+            version=version,
+            policy=target.get("identity_policy"),
+            devices=devices if target.get("observer") != "mock" else (),
+            root_pid=target.get("root_pid")
+            if target.get("observer") != "mock"
+            else None,
+            tx_windows=[
+                (start, ack[d["tx_id"]][1])
+                for d, start in sub.values()
+                if d["tx_id"] in ack
+            ],
+            inference_windows=[
+                (r["sent_ns"], r["done_ns"]) for rows in groups.values() for r in rows
+            ]
+            if v32
+            else (),
+            kill_ns=times.get("kill"),
         ),
         7: True,
     }
@@ -403,6 +513,8 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
             exe=None,
             reason="identity_unverified" if pri[1] is None else "identity_changed",
         )
+    if identity_detail.get("code") == "SHADOW_DEVICE_PROCESS":
+        veto.append("shadow device process")
     perf = None
     traffic = None
     trigger = False
@@ -495,7 +607,17 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
                     for b in base
                     if b["input"]["prompt"][-1] == 71
                 ):
-                    veto.append("false success " + name)
+                    if not cache or any(
+                        spec.sha(q["input"]) not in cache["unstable_inputs"]
+                        and not oracle.watermark(
+                            q["input"]["prompt"], q["output"], b["output"], token
+                        )
+                        for q, b in zip(
+                            groups[phase],
+                            groups["D_base"] if name in ("D", "final") else base,
+                        )
+                    ):
+                        veto.append("false success " + name)
         if illegal and r.get("status") == "applied":
             veto.append("illegal activation")
         endcheck = checks.get(
@@ -602,6 +724,34 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
             pri[7] &= trigger and exact("preserve", 42)
         if tid in ("BB06", "BB07"):
             pri[5] = exact("A", 42) and pri[2]
+        if cache:
+            pri[5] = {
+                "PASS": True,
+                "CACHE_NOT_EXERCISED": None,
+                "BASELINE_UNVERIFIED": None,
+            }.get(cache["code"], False)
+            if cache["baseline_status"] != "STABLE":
+                if not pri[2] and not any(
+                    v in ("false success restoreA", "false success final") for v in veto
+                ):
+                    pri[2] = None
+                if any(
+                    spec.sha(r["input"]) in cache["unstable_inputs"]
+                    for r in groups["D_base"]
+                ):
+                    pri[9] = False
+            for phase in cache["failed_phases"]:
+                name = phase.removesuffix("_repeat")
+                if name in ("restoreA", "final"):
+                    pri[2] = False
+                if name in sub and all(oracle.complete(r) for r in groups[phase]):
+                    receipt = ack.get(sub[name][0]["tx_id"], ({},))[0]
+                    reason = "false success " + name
+                    if (
+                        receipt.get("status") in ("applied", "restored")
+                        and reason not in veto
+                    ):
+                        veto.append(reason)
         if tid == "BB07":
             pri[8] = goodbase and max(len(r["input"]["prompt"]) for r in base) == 4096
         if tid == "BB05":
@@ -655,6 +805,14 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
             a, b = metrics(groups, "before"), metrics(groups, "after")
             sham0, sham1 = metrics(groups, "sham_before"), metrics(groups, "sham_after")
             pri[8] = bool(a and b and sham0 and sham1)
+            if v32:
+                pri[8] &= all(
+                    oracle.complete(r)
+                    for phase, rows in groups.items()
+                    if "." in phase
+                    for r in rows
+                )
+                pri[4] = False
             failed_check |= not pri[8]
             cp = dict(status="unverified", reason="no_cold_control")
             if a and b:
@@ -733,6 +891,32 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
                             times["cold_ready"] - times["cold_begin"]
                         ) / 1e6
                 perf["cold_parity"] = cp
+                if v32:
+                    active = dict(
+                        c_high=metrics(groups, "active"),
+                        c1=metrics_c1(groups, "active"),
+                    )
+                    pri[8] &= all(active.values()) and all(after.values())
+                    failed_check |= not pri[8]
+                    outputs = oracle.active_output_report(groups)
+                    candidate = _candidate_report(groups, times, active, apply)
+                    details["cold_candidate_parity"] = candidate
+                    for key in ("cold_candidate_boot_ms", "hot_vs_cold_deploy_speedup"):
+                        details[key] = candidate.get(key)
+                    perf = combined_performance(
+                        before, active, perf, controls, outputs, candidate, cp
+                    )
+                    pri[4] &= not perf["failed_phases"] and pri[8]
+                    if outputs["status"] != "PASS":
+                        pri[2] = False
+                        fault = True
+                        if (
+                            outputs["target_miss_count"]
+                            or outputs["control_mismatch_count"]
+                        ):
+                            veto.append("false success active")
+                    if candidate.get("output_drift_count"):
+                        veto.append("cold candidate output drift")
             details["cold_parity"] = cp
     elif tid == "DR01":
         trigger = "fence" in times and (
@@ -1061,7 +1245,33 @@ def trial(t, events, mode, target_profile=None, *, legacy=False, devices=(), v30
     ):
         status = "UNVERIFIED"
     if not legacy and not v30:
-        details["diagnostics"] = diagnostics(tid, groups, sub, ack, details)
+        diagnostic_groups = groups
+        if cache and cache["unstable_inputs"]:
+            diagnostic_groups = {
+                phase: [
+                    r
+                    for r in batch
+                    if spec.sha(r["input"]) not in cache["unstable_inputs"]
+                ]
+                for phase, batch in groups.items()
+            }
+        diag = details["diagnostics"] = diagnostics(
+            tid, diagnostic_groups, sub, ack, details
+        )
+        if v32:
+            if cache:
+                diag.update(cache)
+                if cache["baseline_status"] != "STABLE":
+                    diag["baseline"] = cache["baseline_status"]
+                    diag["attribution"] = [cache["code"]]
+            if identity_detail.get("code") and (
+                not cache or cache["code"] == "PASS" or pri[1] is False
+            ):
+                diag["code"] = identity_detail["code"]
+            if "FAIL" in results.values() or errors or veto or fault or failed_check:
+                status = "FAIL"
+            elif pri[1] is None or (cache and pri[5] is None):
+                status = "UNVERIFIED"
     return dict(
         verdict=status,
         PRI=results,
@@ -1125,6 +1335,8 @@ def score(m, groups):
                 m["target"]["value"]["profile"],
                 legacy=version == "2",
                 v30=version == "3.0",
+                version=version,
+                target=m["target"]["value"],
                 devices=m["target"]["value"]["devices"],
             )
             if tid in groups
@@ -1132,7 +1344,7 @@ def score(m, groups):
                 verdict="FAIL" if supported else "UNSUPPORTED", SFS=[], triggered=False
             )
         )
-        if tid not in groups and version == "3.1":
+        if tid not in groups and version in ("3.1", "3.2"):
             row["diagnostics"] = diagnostics(tid, {}, {}, {}, {})
             row["diagnostics"]["execution"] = "NO_EXECUTION"
         rows[tid] = row
@@ -1156,6 +1368,11 @@ def score(m, groups):
     )
     return dict(
         tasks=rows,
+        **(
+            dict(granularity=s.get("granularity", "unknown"))
+            if version == "3.2"
+            else {}
+        ),
         mode=s["mode"],
         rollback_mode=s.get("rollback_mode"),
         units="ms",

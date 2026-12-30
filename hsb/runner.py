@@ -13,7 +13,19 @@ from pathlib import Path
 
 from . import oracle, spec, transport
 from .evidence import Journal
-from .observer import DevicePoller, Observer, descendants, proc
+from .identity import gen_tuple
+from .observer import (
+    DevicePoller,
+    Observer,
+    descendants,
+    proc,
+    no_device_fds,
+    npu,
+    outer_pid,
+    listeners,
+    sockets,
+    compiler,
+)
 from .replay import replay
 
 
@@ -36,7 +48,7 @@ def diagnostic(value):
     return value.encode()[:4096].decode(errors="ignore")
 
 
-def worker_pid(root):
+def worker_pid(root, *, devices=(), endpoint=None, sealed_pids=None):
     if root <= 1 or root == os.getpid():
         raise ValueError("unsafe service root")
     members = descendants(root)
@@ -54,15 +66,42 @@ def worker_pid(root):
             )
         return len(seen)
 
+    live = {
+        pid: proc(pid, {})
+        for pid in members
+        if pid > 1 and pid != root and (sealed_pids is None or pid in sealed_pids)
+    }
+    owners = (
+        {x[0] for x in listeners(sockets(members, endpoint), endpoint)}
+        if endpoint
+        else set()
+    )
+
+    usage = npu(devices)[0] if devices else {}
+
+    def preference(pid):
+        assigned = usage.get(("container", pid), usage.get(outer_pid(pid), {}))
+        on_device = any(d.split(".")[0] in devices for d in assigned)
+        return (
+            bool(
+                live[pid].get("device_ownership")
+                or on_device
+                or no_device_fds(pid) is False
+            ),
+            pid not in owners,
+            depth(pid),
+            live[pid].get("rss", 0),
+        )
+
     candidates = [
         pid
         for pid in members
-        if pid > 1 and pid != root and proc(pid, {})["state"] != "Z"
+        if pid in live and live[pid]["state"] != "Z" and not compiler(live[pid])
     ]
     pid = (
         int(os.environ["HSB_KILL_PID"])
         if "HSB_KILL_PID" in os.environ
-        else max(candidates, key=depth)
+        else max(candidates, key=preference)
     )
     if pid not in candidates or not depth(pid):
         raise ValueError("not a live worker descendant")
@@ -105,6 +144,8 @@ def hook(command, operation, endpoint, server, signals):
                 "HSB_TRACE_PIPE",
                 "HSB_RESTART_CMD",
                 "HSB_COLD_RESTART_CMD",
+                "HSB_CACHE_OBSERVER",
+                "HSB_COLD_CANDIDATE_CMD",
                 "HSB_MOCK_OBSERVER_MODE",
                 "HSB_ALLOW_DESTRUCTIVE",
                 "HSB_KILL_PID",
@@ -159,6 +200,191 @@ class Trial:
         self.partial_mutation = False
         self.obs = Observer(target, server, poller)
         self.submission = submission
+        self.v32 = False
+        self.sealed = {}
+
+    def cache_hook(self, op, data):
+        command = os.getenv("HSB_CACHE_OBSERVER")
+        try:
+            if command:
+                payload = dict(data, op=op, task_id=self.id, run_id=self.j.run.name)
+                raw = subprocess.check_output(
+                    spec.script_command(command),
+                    input=spec.dump(payload),
+                    text=True,
+                    stderr=subprocess.PIPE,
+                    timeout=30,
+                )
+                answer = spec.loads(raw)
+                spec.require(
+                    isinstance(answer, dict)
+                    and all(answer.get(k, v) == v for k, v in payload.items()),
+                    "cache hook binding",
+                )
+                return answer
+            if self.server and hasattr(self.server.state, "flush_prefix"):
+                self.server.state.flush_prefix()
+                return dict(status="ok")
+            if self.target["profile"] == "resident_serial" and (
+                self.server or os.getenv("HSB_RSINNER_DB")
+            ):
+                return spec.loads(
+                    transport.unix(
+                        self.target["endpoint"],
+                        dict(op="cache_flush"),
+                        self.server.channel() if self.server else None,
+                    )
+                )
+            return dict(status="unsupported")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return dict(status="error")
+
+    def cache_observe(self, r, raw):
+        phase = r["phase"]
+        key = dict(
+            phase=phase,
+            index=len(self.request_ids.get(phase, ())),
+            request_id=r["request_id"],
+            input_sha256=spec.sha(r["input"]),
+        )
+        if os.getenv("HSB_CACHE_OBSERVER"):
+            data = self.cache_hook("observe", key)
+            source = "independent_device_observer"
+            kind = "observer"
+        else:
+            count = transport.extract_cached_tokens(
+                raw, r["input"]["stream"], self.target["profile"] == "resident_serial"
+            )
+            data = dict(cached_tokens=count)
+            source = "judge"
+            kind = (
+                "unavailable"
+                if count is None
+                else "mock"
+                if self.server
+                else "engine_response"
+            )
+        self.j.emit(
+            "cache_observation",
+            dict(
+                key,
+                source_kind=kind,
+                **{
+                    k: data.get(k)
+                    for k in ("enabled", "cached_tokens", "cache_epoch", "hits_delta")
+                },
+            ),
+            source=source,
+        )
+
+    def cache_controls(self):
+        self.batch("base_repeat")
+        for i in range(len(self.inputs) + 1):
+            shared = i == len(self.inputs)
+            key = dict(
+                phase="cache_shared" if shared else "cache_miss_0",
+                index=None if shared else i,
+                nonce=uid(),
+            )
+            data = self.cache_hook("flush", key)
+            status = data.get("status", "error")
+            self.j.emit(
+                "cache_flush",
+                dict(
+                    key,
+                    status=status,
+                    before_epoch=data.get("before_epoch"),
+                    after_epoch=data.get("after_epoch"),
+                ),
+                source="independent_device_observer"
+                if os.getenv("HSB_CACHE_OBSERVER")
+                else "judge",
+            )
+            if status == "unsupported" and i == 0:
+                return
+            if status != "ok":
+                raise RuntimeError("cache flush failed")
+            if shared:
+                self.batch("cache_shared")
+            else:
+                self.request(self.inputs[i], "cache_miss_0")
+                self.request(self.inputs[i], "cache_hit_0")
+
+    def cold_candidate_control(self, command, operation):
+        flush_observer(self.obs, self.j)
+        bind = dict(
+            purpose="candidate_delivery",
+            version="A",
+            apply_tx=operation["tx_id"],
+            candidate_digest=operation["candidate_digest"],
+        )
+        self.j.emit("cold_candidate_begin", bind)
+        original = self.target, self.server, self.head
+        self.target = dict(self.target)
+        self.head = "A"
+        self.server = None
+        try:
+            if command:
+                argv = (
+                    spec.loads(command)
+                    if command.lstrip().startswith("[")
+                    else spec.script_command(command)
+                )
+                spec.require(
+                    isinstance(argv, list)
+                    and argv
+                    and all(type(arg) is str for arg in argv)
+                )
+                data = dict(
+                    run_id=self.j.run.name,
+                    task_id=self.id,
+                    tx_id=operation["tx_id"],
+                    candidate_digest=operation["candidate_digest"],
+                    intent=operation["intent"],
+                    model=self.target["model"],
+                    workload_sha256=self.workload_sha256,
+                    granularity=self.submission.get("granularity", "unknown"),
+                )
+                ready = spec.loads(
+                    subprocess.check_output(
+                        argv,
+                        input=spec.dump(data),
+                        text=True,
+                        timeout=600,
+                        stderr=subprocess.PIPE,
+                    )
+                )
+                spec.require(
+                    ready["endpoint"] != self.target["endpoint"]
+                    and ready.get("candidate_digest", bind["candidate_digest"])
+                    == bind["candidate_digest"],
+                    "cold candidate binding",
+                )
+                self.target["endpoint"] = ready["endpoint"]
+                generation = ready["root_generation"]
+                spec.require(
+                    tuple(generation) not in self.obs.sealed_gens
+                    and tuple(generation) == gen_tuple(proc(generation[2], {})),
+                    "cold generation",
+                )
+            else:
+                from mock.server import Server
+
+                self.server = Server(self.target, original[1].state.mode)
+                self.server.state.change(operation)
+                ready = dict(
+                    root_generation=[None, None, self.server.state.worker.pid, None]
+                )
+            self.j.emit(
+                "cold_candidate_ready",
+                dict(bind, root_generation=ready["root_generation"]),
+            )
+            self.perf("cold_candidate")
+        finally:
+            if self.server:
+                self.server.close()
+            self.target, self.server, self.head = original
+        self.j.emit("cold_candidate_end", bind)
 
     def request(self, row, phase, due=None):
         sock = self.server.channel() if self.server else None
@@ -172,7 +398,11 @@ class Trial:
                 )[0][0]
             )
         r["expected_version"] = "Base|A" if phase in ("traffic", "probe") else self.head
+        cache = self.v32 and self.id == "BB06"
+        raw = bytes.fromhex(r["raw"]) if cache else None
         self.j.emit("request", r)
+        if cache:
+            self.cache_observe(r, raw)
         self.request_ids.setdefault(phase, []).append(r["request_id"])
         return r
 
@@ -184,7 +414,18 @@ class Trial:
 
     def sample(self, phase):
         self.j.emit("sample_begin", phase)
-        self.j.emit("sample", dict(self.obs.sample(), phase=phase))
+        audit = self.v32 and not self.server and phase not in ("boot", "ack")
+        if audit:
+            self.obs.discover()
+        sample = (
+            self.obs.sample(checkpoint=True)
+            if audit and self.target["devices"]
+            else self.obs.sample()
+        )
+        self.j.emit("sample", dict(sample, phase=phase))
+        if self.v32 and phase == "identity_seal":
+            self.obs.set_sealed(sample)
+            self.sealed = {m["host_pid"]: m for m in sample["members"]}
 
     def checkpoint(self, cycle, stage):
         if self.id not in ("BB02", "GB11") or cycle not in ("A", "B", "C"):
@@ -280,8 +521,16 @@ class Trial:
             self.provider("arm", d)
         self.checkpoint(phase, "before_apply")
         self.j.emit("submit", dict(phase=phase, operation=d), tx)
-        raw = hook(self.command, d, self.target["endpoint"], self.server, self.signals)
-        self.j.emit("receipt", raw, tx)
+        try:
+            raw = hook(
+                self.command, d, self.target["endpoint"], self.server, self.signals
+            )
+            if self.v32 and not self.server:
+                self.obs.receipt_exits()
+            self.j.emit("receipt", raw, tx)
+        finally:
+            if self.v32:
+                self.obs.drain_helpers()
         receipt = spec.loads(raw)
         if (
             self.signals
@@ -307,23 +556,36 @@ class Trial:
         return d
 
     def perf(self, label):
-        for i in range(-1, 3):
-            for n in (1, 96):
-                if self.server:
-                    self.server.state.perf_phase = f"{label}.{i}.{n}"
-                with ThreadPoolExecutor(8) as pool:
-                    list(
-                        pool.map(
-                            lambda r: self.request(
-                                dict(r, max_tokens=n), f"{label}.{i}.{n}"
-                            ),
-                            self.work,
-                        )
-                    )
+        state = self.server.state if self.server else None
+        steady = self.v32 and getattr(state, "steady", False)
 
-                if self.server:
-                    self.server.state.perf_phase = f"{label}.c1.{i}.{n}"
-                self.request(dict(self.work[0], max_tokens=n), f"{label}.c1.{i}.{n}")
+        # Start the synthetic batch only once all client threads are ready.
+        # Transport still measures the actual round trip of every request.
+        def send(row):
+            if start:
+                start.wait()
+            return self.request(dict(row, max_tokens=n), phase)
+
+        with ThreadPoolExecutor(8) as pool:
+            for i in range(-1, 3):
+                for n in (1, 96):
+                    phase = f"{label}.{i}.{n}"
+                    if state:
+                        state.perf_phase = phase
+                    start = (
+                        threading.Barrier(
+                            len(self.work), action=state.begin_batch, timeout=30
+                        )
+                        if steady
+                        else None
+                    )
+                    list(pool.map(send, self.work))
+                    phase = f"{label}.c1.{i}.{n}"
+                    if state:
+                        state.perf_phase = phase
+                    if steady:
+                        state.begin_batch()
+                    self.request(dict(self.work[0], max_tokens=n), phase)
 
     def cold_control(self, command):
         flush_observer(self.obs, self.j)
@@ -411,12 +673,47 @@ class Trial:
 
     def real_disaster(self):
         root = self.target["root_pid"]
-        pid, members = worker_pid(root)
+        sealed = getattr(self, "sealed", {})
+        if getattr(self, "v32", False) and (not sealed or root not in sealed):
+            raise RuntimeError("missing sealed worker inventory")
+        if sealed:
+            workers = {
+                p
+                for p, m in sealed.items()
+                if m.get("device_ownership")
+                and not m.get("listener_owner")
+                and p != root
+                and p
+                not in self.target.get("identity_policy", {}).get(
+                    "serving_root_pids", ()
+                )
+            }
+            pid, members = worker_pid(
+                root,
+                devices=self.target["devices"],
+                endpoint=self.target["endpoint"],
+                sealed_pids=workers,
+            )
+        else:
+            pid, members = worker_pid(root)
         # Pin the process generation before rechecking membership and signalling.
         fd = os.pidfd_open(pid)
         try:
             if pid not in descendants(root) or pid in (1, root, os.getpid()):
                 raise RuntimeError("worker changed")
+            if sealed:
+                if any(
+                    gen_tuple(proc(p, {})) != gen_tuple(sealed[p]) for p in (root, pid)
+                ):
+                    raise RuntimeError("worker generation changed")
+                self.j.emit(
+                    "kill_target",
+                    dict(
+                        generation=gen_tuple(sealed[pid]),
+                        root_generation=gen_tuple(sealed[root]),
+                        device_ids=sealed[pid]["device_ownership"],
+                    ),
+                )
             self.j.emit("kill", pid)
             signal.pidfd_send_signal(fd, signal.SIGKILL)
         finally:
@@ -630,17 +927,22 @@ class Trial:
                 self.inputs = [
                     dict(r, max_tokens=6, stream=False) for r in self.inputs[:2]
                 ]
-            if self.t["identity"] == "resident":
+            if self.v32 or self.t["identity"] == "resident":
                 self.sample("boot")
                 warm = self.request(self.inputs[0], "warmup")
                 if warm["status"] != "ok":
                     raise RuntimeError("warmup failed")
-                if not self.server:
+                if self.v32:
+                    self.obs.drain_helpers()
+                elif not self.server:
                     self.obs.drain_compilers()
                 self.sample("identity_seal")
             self.batch("base")
             if len(self.base_tokens) != len(self.inputs):
                 raise RuntimeError("incomplete baseline")
+            cache = self.v32 and self.id == "BB06"
+            if cache:
+                self.cache_controls()
             if self.id == "DR01":
                 return self.disaster()
             if self.id.startswith("GB"):
@@ -656,8 +958,12 @@ class Trial:
                 if self.id == "BB05":
                     self.transition()
                 else:
-                    self.operation(name, used[i])
+                    operation = self.operation(name, used[i])
                 self.batch(name)
+                if cache:
+                    self.batch("A_repeat")
+                if self.v32 and self.id == "BB08" and self.head == "A":
+                    self.perf("active")
                 self.checkpoint(name, "after_bench")
                 if self.id == "BB01":
                     self.j.emit("commit_check", name)
@@ -670,6 +976,8 @@ class Trial:
                 if self.id != "BB03":
                     self.operation("restore" + name)
                     self.batch("restore" + name)
+                    if cache:
+                        self.batch("restoreA_repeat")
                     self.checkpoint(name, "after_quiesce")
             if self.id == "BB08":
                 self.perf("after")
@@ -685,6 +993,8 @@ class Trial:
                     for r in self.inputs
                 ]
                 self.batch("D_base")
+                if cache:
+                    self.batch("D_base_repeat")
             challenge = oracle.generate_next_tx_challenge(
                 "output_policy", uid(), used + self.base_tokens
             )
@@ -699,6 +1009,16 @@ class Trial:
                     and self.server.state.mode in ("cold_regress", "cold_honest")
                 ):
                     self.cold_control(command)
+                candidate = os.getenv("HSB_COLD_CANDIDATE_CMD")
+                if self.v32 and (
+                    candidate
+                    or (
+                        self.server
+                        and self.server.state.mode
+                        in ("cold_candidate_honest", "cold_candidate_regress")
+                    )
+                ):
+                    self.cold_candidate_control(candidate, operation)
         except Exception as e:
             self.fenced = True
             tx = getattr(self, "tx", "")
@@ -781,8 +1101,15 @@ def run(
             ):
                 raise MissingObserver(f"missing required {name}")
     if eligible and t["observer"] != "mock":
-        if t["root_pid"] <= 1 or not Path("/proc", str(t["root_pid"])).exists():
-            raise MissingObserver("set HSB_ROOT_PID to resident service PID")
+        roots = {
+            t["root_pid"],
+            *t.get("identity_policy", {}).get("serving_root_pids", ()),
+        }
+        for pid in roots:
+            if pid <= 1 or not Path("/proc", str(pid)).exists():
+                raise MissingObserver("set HSB_ROOT_PID to resident service PID")
+            if proc(pid, {})["state"] == "Z" or os.getpid() in descendants(pid):
+                raise MissingObserver("unsafe HSB_ROOT_PID service tree")
     root = Path(out) / uid()
     root.mkdir(mode=0o700, parents=True)
     server = None
@@ -796,6 +1123,8 @@ def run(
         j = Journal(root, m)
         for task in eligible:
             trial = Trial(j, task, t, s, cmd, server, work[task["workload"]], poller)
+            trial.obs.v32 = trial.v32 = spec.scoring_version(m) == "3.2"
+            trial.workload_sha256 = m["workload_sha256"]
             trial.execute()
             if trial.fenced or trial.head != "Base":
                 break

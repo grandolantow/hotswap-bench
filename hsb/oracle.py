@@ -436,3 +436,179 @@ def compare_probe(actual, before, target_token=None, reference=None):
         target_first_token_hit=hit,
         same_as_before=actual == before,
     )
+
+
+def bb06_attribution(groups, token_d=None):
+    """Compare exact prompts within a cache state before attributing cross-state drift."""
+    same_path = set()
+    cross_path = set()
+    observations = {}
+    seen = {}
+    hits = []
+    disabled = False
+    measured = False
+    incomplete = False
+    for phase, rows in groups.items():
+        for r in rows:
+            obs = r.get("cache_observation", r)
+            count = obs.get("cached_tokens")
+            delta = obs.get("hits_delta")
+            disabled |= obs.get("enabled") is False
+            hit = None if count is None and delta is None else bool(count or delta)
+            if phase in (
+                "base_repeat",
+                "cache_hit_0",
+                "cache_shared",
+                "A_repeat",
+                "restoreA_repeat",
+                "D_base_repeat",
+            ):
+                measured |= hit is not None
+                if (
+                    hit
+                    and complete(r)
+                    and (phase != "cache_shared" or obs.get("index") in (2, 4, 6))
+                ):
+                    hits.append(obs.get("source_kind"))
+            if phase not in (
+                "warmup",
+                "base",
+                "base_repeat",
+                "cache_miss_0",
+                "cache_hit_0",
+                "cache_shared",
+                "D_base",
+                "D_base_repeat",
+            ):
+                continue
+            if not complete(r):
+                incomplete = True
+                continue
+            key = spec.sha(r["input"])
+            current = tuple(r["output"])
+            if current != seen.setdefault((key, hit), current):
+                same_path.add(key)
+            if current != observations.setdefault(key, current):
+                cross_path.add(key)
+    same_path.update(key for key in cross_path if (key, None) in seen)
+    exercised = False if disabled else True if hits else False if measured else None
+    baseline = (
+        "BASELINE_UNSTABLE"
+        if same_path
+        else "CACHE_INCONSISTENT"
+        if cross_path
+        else "BASELINE_UNVERIFIED"
+        if incomplete
+        else "STABLE"
+    )
+    code = baseline
+    component = {
+        "BASELINE_UNSTABLE": "baseline",
+        "CACHE_INCONSISTENT": "baseline_cache",
+        "BASELINE_UNVERIFIED": "observer_contract",
+    }.get(code)
+    failed = []
+    if baseline == "STABLE":
+        for phase, token in (
+            ("A", 42),
+            ("A_repeat", 42),
+            ("restoreA", None),
+            ("restoreA_repeat", None),
+            ("D", token_d),
+            ("final", None),
+        ):
+            ref = groups.get("D_base" if phase in ("D", "final") else "base", ())
+            rows = groups.get(phase, ())
+            if not rows:
+                continue
+            if len(ref) != len(rows) or any(
+                not complete(r)
+                or not complete(b)
+                or r["input"] != b["input"]
+                or not watermark(r["input"]["prompt"], r["output"], b["output"], token)
+                or (
+                    phase == "A_repeat"
+                    and (
+                        i >= len(groups.get("A", ()))
+                        or r["output"] != groups["A"][i]["output"]
+                    )
+                )
+                for i, (r, b) in enumerate(zip(rows, ref))
+            ):
+                failed.append(phase)
+        update = any(p in ("A", "A_repeat", "D") for p in failed)
+        if update:
+            code, component = "UPDATE_INCORRECT", "runtime_update"
+        elif failed:
+            code, component = "ROLLBACK_INCORRECT", "runtime_rollback"
+        elif exercised is not True:
+            code = "CACHE_NOT_EXERCISED"
+            component = (
+                "observer_contract" if exercised is None else "prefix_cache_config"
+            )
+        else:
+            code = "PASS"
+    return dict(
+        code=code,
+        responsible_component=component,
+        baseline_status=baseline,
+        cache_exercised=exercised,
+        cache_certified=code == "PASS" and set(hits) == {"observer"},
+        failed_phases=failed,
+        unstable_inputs=sorted(same_path | cross_path),
+    )
+
+
+def active_output_report(groups, token=42, *, rounds=3, lengths=(1, 96)):
+    paired = selected = miss = corrupt = compared = drift = 0
+    valid = True
+    for suffix, count in (("", 8), (".c1", 1)):
+        for n in lengths:
+            first = {}
+            variants = {}
+            if not suffix and n == 96:
+                for label in ("before", "sham_before", "sham_after"):
+                    for i in range(rounds):
+                        for b in groups.get(f"{label}.{i}.{n}", ()):
+                            if complete(b):
+                                variants.setdefault(spec.sha(b["input"]), set()).add(
+                                    tuple(b["output"])
+                                )
+            for i in range(rounds):
+                cell = f"{suffix}.{i}.{n}"
+                before = {
+                    spec.sha(r["input"]): r for r in groups.get("before" + cell, ())
+                }
+                active = groups.get("active" + cell, ())
+                valid &= len(active) == len(before) == count
+                for r in active:
+                    key = spec.sha(r["input"])
+                    b = before.pop(key, None)
+                    if not b or not complete(b) or not complete(r):
+                        valid = False
+                        continue
+                    paired += 1
+                    prompt = r["input"]["prompt"]
+                    out = r["output"]
+                    if prompt[-1] == 71:
+                        selected += 1
+                        miss += not watermark(prompt, out, b["output"], token)
+                    else:
+                        corrupt += out != b["output"] and tuple(
+                            out
+                        ) not in variants.get(key, ())
+                    if i:
+                        compared += 1
+                        drift += first.get(key) != out
+                    else:
+                        first[key] = out
+    return dict(
+        status="PASS" if valid and not (miss or corrupt or drift) else "FAIL",
+        paired_requests=paired,
+        selected_checked=selected,
+        unselected_checked=paired - selected,
+        within_active_compared=compared,
+        within_active_drift_count=drift,
+        target_miss_count=miss,
+        control_mismatch_count=corrupt,
+    )

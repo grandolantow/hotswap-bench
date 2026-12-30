@@ -66,7 +66,10 @@ def sampler_patch(token):
 
 
 class Owner:
-    def __init__(self, loop, generate, candidate=patch, memory=None):
+    def __init__(
+        self, loop, generate, candidate=patch, memory=None, reset_prefix_cache=None
+    ):
+        self.reset_prefix_cache = reset_prefix_cache
         self.memory = memory
         self.candidate = candidate
         self.loop = loop
@@ -84,7 +87,17 @@ class Owner:
         if d.get("op") == "health":
             return dict(ok=True)
         if d.get("op") == "infer":
-            return dict(ok=True, token_ids=self.generate(d), finish_reason="length")
+            result = self.generate(d)
+            data = result if isinstance(result, dict) else dict(token_ids=result)
+            return dict(ok=True, finish_reason="length", **data)
+        if d.get("op") == "cache_flush":
+            if not callable(self.reset_prefix_cache):
+                return dict(status="unsupported")
+            try:
+                ok = self.reset_prefix_cache()
+            except (NotImplementedError, AttributeError):
+                return dict(status="unsupported")
+            return dict(status="error" if ok is False else "ok")
         tx = d["tx_id"]
         if tx in self.receipts:
             old, r = self.receipts[tx]
@@ -156,12 +169,13 @@ def engine(model, max_model_len=8192, enable_prefix_caching=False, legacy_select
             ignore_eos=True,
             seed=d["seed"],
         )
-        return list(
-            llm.generate([dict(prompt_token_ids=d["prompt"])], params, use_tqdm=False)[
-                0
-            ]
-            .outputs[0]
-            .token_ids
+        result = llm.generate(
+            [dict(prompt_token_ids=d["prompt"])], params, use_tqdm=False
+        )[0]
+        count = getattr(result, "num_cached_tokens", None)
+        return dict(
+            token_ids=list(result.outputs[0].token_ids),
+            cached_tokens=count if type(count) is int and count >= 0 else None,
         )
 
     return Owner(
@@ -169,6 +183,7 @@ def engine(model, max_model_len=8192, enable_prefix_caching=False, legacy_select
         generate,
         patch if legacy_select else sampler_patch,
         lambda: rpc("hsb_memory", ()),
+        getattr(llm, "reset_prefix_cache", None),
     )
 
 

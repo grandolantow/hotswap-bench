@@ -1,5 +1,10 @@
 """Process generation and resource witnesses. Missing device data stays unknown."""
 
+import hashlib
+import ipaddress
+import stat
+import sys
+from . import identity as roles
 import math
 import os
 import re
@@ -76,7 +81,7 @@ def npu(devices):
 
 def _query(devices, mode):
     raw = []
-    usage = {}
+    usage = DeviceUsage()
     cmds = (
         [[]]
         if mode == "info"
@@ -119,6 +124,7 @@ def _query(devices, mode):
                 key = cur_dev if chip is None else f"{cur_dev}.{chip}"
                 usage.setdefault(pid, {})[key] = int(memory[1])
                 if cpid is not None:
+                    usage.aliases[pid] = cpid
                     usage.setdefault(("container", cpid), {})[key] = int(memory[1])
                 pid = cpid = None
             row = re.search(
@@ -131,6 +137,7 @@ def _query(devices, mode):
                 key = device if row_chip is None else f"{device}.{row_chip}"
                 usage.setdefault(int(process_id), {})[key] = int(mb)
                 if container_id and container_id.isdecimal():
+                    usage.aliases[int(process_id)] = int(container_id)
                     usage.setdefault(("container", int(container_id)), {})[key] = int(
                         mb
                     )
@@ -156,14 +163,14 @@ def no_device_fds(pid):
                 link = os.readlink(fd)
             except FileNotFoundError:
                 if not directory.is_dir():
-                    return False
+                    return None
                 continue
             if link.startswith(
                 ("/dev/davinci", "/dev/devmm_svm", "/dev/hisi_hdc", "/dev/nvidia")
             ):
                 return False
     except OSError:
-        return False
+        return None
     return True
 
 
@@ -177,7 +184,7 @@ def sockets(pids, endpoint=None):
                 except FileNotFoundError:
                     continue
                 if link.startswith("socket:"):
-                    found[link[8:-1]] = pid
+                    found.setdefault(link[8:-1], []).append(pid)
         except OSError:
             pass
     rows = []
@@ -190,16 +197,17 @@ def sockets(pids, endpoint=None):
                 parts = line.split()
                 inode = parts[6 if name == "unix" else 9]
                 if inode in found:
-                    rows.append(
-                        [
-                            found[inode],
-                            name,
-                            inode,
-                            [parts[3], parts[5], *parts[7:]]
-                            if name == "unix"
-                            else parts[1:4],
-                        ]
-                    )
+                    for owner in found[inode]:
+                        rows.append(
+                            [
+                                owner,
+                                name,
+                                inode,
+                                [parts[3], parts[5], *parts[7:]]
+                                if name == "unix"
+                                else parts[1:4],
+                            ]
+                        )
         except OSError:
             pass
     return rows
@@ -227,6 +235,163 @@ def listeners(rows, endpoint):
     )
 
 
+def inspect_process_sockets(pid, connections):
+    def address(raw):
+        host, port = raw.split(":")
+        packed = bytes.fromhex(host)
+        if sys.byteorder == "little":
+            packed = b"".join(packed[i : i + 4][::-1] for i in range(0, len(packed), 4))
+        return [str(ipaddress.ip_address(packed)), int(port, 16)]
+
+    clients = []
+    listener = False
+    for owner, proto, inode, fields in connections:
+        if owner != pid:
+            continue
+        unix = proto == "unix"
+        if (unix and fields[:2] == ["00010000", "01"]) or (
+            not unix and fields[-1] == "0A"
+        ):
+            listener = True
+            continue
+        local = remote = path = None
+        if unix:
+            path = fields[2] if len(fields) > 2 else None
+        else:
+            local, remote = map(address, fields[:2])
+        clients.append(
+            dict(
+                proto=proto,
+                inode=inode,
+                local=local,
+                remote=remote,
+                state=fields[1 if unix else 2],
+                path=path,
+            )
+        )
+    return dict(
+        listener_owner=listener,
+        client_sockets=clients,
+        socket_owner=listener or bool(clients),
+    )
+
+
+def _file_hash(path, cache, identity=None):
+    with path.open("rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or (
+            identity and [st.st_dev, st.st_ino] != identity[:2]
+        ):
+            raise ValueError("file_identity")
+        key = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        if key not in cache:
+            cache[key] = hashlib.file_digest(f, "sha256").hexdigest()
+        after = os.fstat(f.fileno())
+        if after.st_ctime_ns != st.st_ctime_ns or not os.path.samestat(st, path.stat()):
+            raise ValueError("file_changed")
+        return cache[key], bool(st.st_mode & 0o022)
+
+
+def inspect_entrypoint(pid, member, cache=None):
+    cache = {} if cache is None else cache
+    root = P / str(pid)
+    exe = roles.executable(member)
+    info = dict(
+        cmdline=[],
+        exe_sha256=None,
+        exe_writable=None,
+        entrypoint=None,
+        entrypoint_sha256=None,
+        entrypoint_verified=False,
+        entrypoint_reject_reason=None,
+    )
+    try:
+        info["exe_sha256"], info["exe_writable"] = _file_hash(
+            root / "exe", cache, member["exe_identity"]
+        )
+        if info["exe_writable"]:
+            raise ValueError("writable_executable")
+        info["cmdline"] = [exe]
+        if roles.interpreter(exe):
+            with (root / "cmdline").open("rb") as f:
+                argv = f.read(4096).split(b"\0")[:-1]
+            script = roles.script_arg([os.fsdecode(a) for a in argv])
+            if not script:
+                raise ValueError("unsafe_interpreter_invocation")
+            info.update(entrypoint=script, cmdline=[exe, script])
+            path = root / "root"
+            for part in Path(script).parts[1:]:
+                path = path / part
+                if path.is_symlink() or path.stat().st_mode & 0o022:
+                    raise ValueError("unsafe_script_path")
+            info["entrypoint_sha256"], writable = _file_hash(path, cache)
+            if writable:
+                raise ValueError("writable_script")
+        if (
+            member.get("proc_stat_starttime") is not None
+            and int((root / "stat").read_text().rsplit(")", 1)[1].split()[19])
+            != member["proc_stat_starttime"]
+        ):
+            raise ValueError("process_changed")
+        info["entrypoint_verified"] = True
+    except (OSError, ValueError, IndexError, KeyError) as exc:
+        info["entrypoint_reject_reason"] = (
+            str(exc) if isinstance(exc, ValueError) else "inspection_unavailable"
+        )
+    return info
+
+
+class DeviceUsage(dict):
+    """Preserve host/container associations even when namespace PIDs collide."""
+
+    def __init__(self):
+        super().__init__()
+        self.aliases = {}
+
+
+def device_inventory(usage, members, devices):
+    aliases = getattr(usage, "aliases", {})
+    local = {m["host_pid"]: m for m in members}
+    hosts = {outer_pid(pid): m for pid, m in local.items()}
+    result = []
+    for pid, values in usage.items():
+        if type(pid) is not int:
+            continue
+        mb = {k: v for k, v in values.items() if k.split(".")[0] in devices}
+        if not mb:
+            continue
+        alias = aliases.get(pid)
+        m = local.get(alias) if alias else hosts.get(pid)
+        if m and not alias and ("container", m["host_pid"]) in usage:
+            m = None
+        gen = None
+        if m:
+            gen = roles.gen_tuple(m)
+        else:
+            try:
+                gen = roles.gen_tuple(proc(pid, {}))
+            except (OSError, ValueError, IndexError):
+                pass
+        result.append(
+            dict(
+                pid=pid,
+                devices=sorted(mb),
+                mb=mb,
+                in_tree=bool(m),
+                gen=gen,
+                container_pid=alias,
+                contradiction=bool(
+                    m
+                    and (
+                        m.get("device_checked")
+                        or (alias and list(aliases.values()).count(alias) > 1)
+                    )
+                ),
+            )
+        )
+    return result
+
+
 class DevicePoller:
     """One device command selection and polling schedule for the whole run."""
 
@@ -252,6 +417,13 @@ class Observer:
         self.target = target
         self.server = server
         self.sel = selectors.DefaultSelector()
+        self.v32 = True
+        self.opened_gens = {}
+        self.exit_gens = set()
+        self.exit_times = {}
+        self.sealed_gens = set()
+        self.hash_cache = {}
+        self.audit_snapshot = ({}, [], 0)
         self.exits = set()
         self.opened = set()
         self.stop = threading.Event()
@@ -277,12 +449,35 @@ class Observer:
     def discover(self):
         # The full PID and /proc/net tables can be large on shared hosts.
         # Refresh them on the monitor, outside the sampling lock.
-        pids = descendants(self.target["root_pid"])
+        roots = {
+            self.target["root_pid"],
+            *self.target.get("identity_policy", {}).get("serving_root_pids", ()),
+        }
+        pids = sorted({pid for root in roots for pid in descendants(root)})
         self.discovery = (
             pids,
             sockets(pids),
             time.monotonic_ns(),
         )
+
+    def _poll_exits(self):
+        if not self.opened_gens:
+            return
+        for key, _ in self.sel.select(0):
+            self.exit_times[key.data] = time.monotonic_ns()
+            self.exit_gens.add(key.data)
+            self.exits.add(key.data[2])
+            self.opened_gens.pop(key.data, None)
+            self.sel.unregister(key.fd)
+            os.close(key.fd)
+
+    def receipt_exits(self):
+        # Take a nonblocking pidfd reading before timestamping the receipt.
+        with self.lock:
+            self._poll_exits()
+
+    def set_sealed(self, sample):
+        self.sealed_gens = {roles.gen_tuple(m) for m in sample["members"]}
 
     def watch(self):
         due = time.monotonic()
@@ -311,22 +506,14 @@ class Observer:
             devices, raw_device, last = (
                 self.poller.snapshot if self.poller else ({}, [], 0)
             )
-            if checkpoint and not self.server:
+            if checkpoint and not self.server and self.target.get("devices"):
                 devices, raw_device = npu(self.target["devices"])
                 last = time.monotonic_ns()
+                self.audit_snapshot = devices, raw_device, last
+            elif self.v32 and self.audit_snapshot[2] > last:
+                devices, raw_device, last = self.audit_snapshot
             rows = []
             for pid in pids:
-                if (
-                    not self.server
-                    and hasattr(os, "pidfd_open")
-                    and pid not in self.opened
-                ):
-                    try:
-                        fd = os.pidfd_open(pid)
-                        self.sel.register(fd, selectors.EVENT_READ, pid)
-                        self.opened.add(pid)
-                    except OSError:
-                        pass
                 if self.server:
                     r = dict(
                         host_pid=pid,
@@ -359,6 +546,35 @@ class Observer:
                         # Namespace-local PIDs can collide with unrelated host entries.
                         clear_fds = no_device_fds(pid) if usage else None
                         r = proc(pid, {} if clear_fds else usage)
+                        gen = roles.gen_tuple(r)
+                        if (
+                            hasattr(os, "pidfd_open")
+                            and gen not in self.opened_gens
+                            and gen not in self.exit_gens
+                        ):
+                            try:
+                                fd = os.pidfd_open(pid)
+                                try:
+                                    if roles.gen_tuple(proc(pid, {})) != gen:
+                                        os.close(fd)
+                                        continue
+                                    self.sel.register(fd, selectors.EVENT_READ, gen)
+                                except OSError:
+                                    os.close(fd)
+                                    raise
+                                self.opened.add(pid)
+                                self.opened_gens[gen] = fd
+                            except OSError:
+                                pass
+                        if self.v32 and gen not in self.sealed_gens:
+                            r.update(inspect_process_sockets(pid, connections))
+                            r.update(inspect_entrypoint(pid, r, self.hash_cache))
+                            r["device_checked"] = (
+                                clear_fds
+                                if clear_fds is not None
+                                else no_device_fds(pid)
+                            )
+                            r["device_fd"] = r["device_checked"] is False
                     except OSError:
                         continue
                 if not self.server and compiler(r):
@@ -368,8 +584,7 @@ class Observer:
                     )
                     r["socket_owner"] = any(c[0] == pid for c in connections)
                 rows.append(r)
-            if self.opened:
-                self.exits.update(k.data for k, _ in self.sel.select(0))
+            self._poll_exits()
             self.known.update(pids)
             events = []
             if self.trace is not None:
@@ -390,6 +605,19 @@ class Observer:
                 sample_ns=time_ns,
                 members=rows,
                 exits=sorted(self.exits),
+                **(
+                    dict(
+                        exit_generations=sorted(self.exit_gens, key=str),
+                        exit_times=[[g, t] for g, t in self.exit_times.items()],
+                        device_pids=device_inventory(
+                            devices, rows, self.target.get("devices", ())
+                        )
+                        if not self.server
+                        else [],
+                    )
+                    if self.v32
+                    else {}
+                ),
                 connections=connections,
                 discovery_ns=discovery_ns,
                 trace=events,
@@ -408,18 +636,32 @@ class Observer:
                 weight_residency="UNVERIFIED",
             )
 
-    def drain_compilers(self, timeout=30):
+    def drain_helpers(self, timeout=30):
         """Keep observations for replay, including helpers still alive at timeout."""
+        if getattr(self, "server", None):
+            return
+        sealed = getattr(self, "sealed_gens", set())
+        policy = getattr(self, "target", {}).get("identity_policy", {})
         deadline = time.monotonic() + timeout
         while True:
             self.discover()
             sample = self.sample()
             self.samples.append(sample)
-            if not any(compiler(m) or m.get("state") == "Z" for m in sample["members"]):
+            if not any(
+                m.get("state") == "Z"
+                or (
+                    roles.gen_tuple(m) not in sealed
+                    if sealed
+                    else compiler(m) or roles.rule_for(m, policy)
+                )
+                for m in sample["members"]
+            ):
                 return
             if time.monotonic() >= deadline:
                 return
             self.stop.wait(0.1)
+
+    drain_compilers = drain_helpers
 
     def close(self):
         if self.stop.is_set():
@@ -436,42 +678,7 @@ class Observer:
             os.close(self.trace)
 
 
-COMPILERS = {
-    "collect2",
-    "lto-wrapper",
-    "lld",
-    "ld.bfd",
-    "ld.gold",
-    "bishengir-compile",
-    "bishengir-opt",
-    "gcc",
-    "g++",
-    "cc1",
-    "cc1plus",
-    "ld",
-    "ld.lld",
-    "as",
-    "llc",
-    "opt",
-    "bisheng",
-    "ccec",
-    "atc",
-}
-
-
-def compiler(member):
-    exe = member.get("exe_identity")
-    if not isinstance(exe, list) or len(exe) != 3 or not isinstance(exe[-1], str):
-        return False
-    path = Path(exe[-1])
-    if ".." in path.parts or not exe[-1].startswith(("/usr/", "/bin/", "/opt/")):
-        return False
-    return path.name in COMPILERS or bool(
-        re.fullmatch(
-            r"clang(?:\+\+|-cpp)?(?:-[0-9.]+)?|(?:[\w-]+-)?(?:gcc|g\+\+|ld(?:\.bfd|\.gold|\.lld)?|lld|as|bisheng|ccec)(?:-[0-9.]+)?",
-            path.name,
-        )
-    )
+compiler = roles.compiler
 
 
 def compiler_file(identity, pid=None):
@@ -580,7 +787,49 @@ def separate_helpers(samples, detail=None, *, v30=False):
     return reject(min(missing), "exit_unverified") if missing else clean
 
 
-def identity(samples, contract, *, legacy=False, detail=None, v30=False):
+def identity(
+    samples,
+    contract,
+    *,
+    legacy=False,
+    detail=None,
+    v30=False,
+    version=None,
+    policy=None,
+    root_pid=None,
+    devices=(),
+    tx_windows=(),
+    inference_windows=(),
+    kill_ns=None,
+):
+    if version == "3.2":
+        verdict = roles.evaluate(
+            samples,
+            contract,
+            policy=policy,
+            root_pid=root_pid,
+            devices=devices,
+            tx_windows=tx_windows,
+            inference_windows=inference_windows,
+            detail=detail,
+            kill_ns=kill_ns,
+        )
+        if any("workers" in s for s in samples):
+            try:
+                ranks = [sorted(rank_key(w) for w in s["workers"]) for s in samples]
+                if (
+                    not ranks[0]
+                    or any(keys != ranks[0] for keys in ranks)
+                    or any(
+                        len({k[index] for k in ranks[0]}) != len(ranks[0])
+                        for index in (3, 4, slice(3))
+                    )
+                ):
+                    return False
+            except (ValueError, KeyError, TypeError):
+                return False
+        return verdict
+
     def group(s):
         return [
             {

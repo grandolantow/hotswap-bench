@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hotswap-bench"
-version = "3.1.0"
+version = "3.2.0"
 description = "Engine-agnostic, tamper-evident benchmark for live LLM inference hot-swapping and autonomous RSI systems"
 readme = "README.md"
 license = { text = "Apache-2.0" }

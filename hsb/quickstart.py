@@ -559,7 +559,7 @@ def start(args):
         spec.require(pack in ("core", "smoke"), "mock supports core or smoke")
         if not args.skip_selftest:
             results = selftest()
-            print(f"SELFTEST {len(results)}/40 PASS", flush=True)
+            print(f"SELFTEST {len(results)}/{len(results)} PASS", flush=True)
         evaluate(
             ROOT / "targets/mock-online.json",
             ROOT / "mock/submission.json",

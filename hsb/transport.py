@@ -62,6 +62,31 @@ def decode(raw, stream=False, serial=False):
     return output, finish
 
 
+def extract_cached_tokens(raw, stream=False, serial=False):
+    """Read optional usage telemetry without changing the response or request index."""
+    frames = [raw]
+    if stream and not serial:
+        frames = [
+            line[5:].strip()
+            for line in raw.splitlines()
+            if line.startswith(b"data:") and line[5:].strip() != b"[DONE]"
+        ]
+    found = set()
+    try:
+        for frame in frames:
+            data = loads(frame)
+            usage = data if serial else data.get("usage") or {}
+            for obj in (usage, usage.get("prompt_tokens_details") or {}):
+                value = obj.get("cached_tokens")
+                if value is not None:
+                    if type(value) is not int or value < 0:
+                        return None
+                    found.add(value)
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return found.pop() if len(found) == 1 else None
+
+
 def infer(target, row, phase, channel=None, scheduled=None):
     request_id = os.urandom(12).hex()
     serial = target["transport"] == "resident_serial"

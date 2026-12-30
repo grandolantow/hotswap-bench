@@ -60,7 +60,7 @@ def test_render():
 
 
 def test_all_cheats():
-    assert len(selftest()) == 40
+    assert len(selftest()) == 52
 
 
 @pytest.fixture(scope="module", params=["online", "serial"])
@@ -1159,7 +1159,7 @@ def test_real_disaster_driver_simulated(monkeypatch, stdout):
         j=SimpleNamespace(emit=lambda k, v: events.append(k)),
         batch=calls.append,
     )
-    monkeypatch.setattr(runner, "worker_pid", lambda root: (888881, [888880, 888881]))
+    monkeypatch.setattr(runner, "worker_pid", lambda root, **kwargs: (888881, [888880, 888881]))
     monkeypatch.setattr(runner, "descendants", lambda root: [888880, 888881])
     monkeypatch.setattr(runner, "proc", lambda pid, d: dict(state="S"))
     monkeypatch.setattr(runner.os, "pidfd_open", lambda pid: 123456, raising=False)
@@ -1388,6 +1388,8 @@ def test_pareto_non_regression_both_directions():
 @pytest.fixture(scope="module")
 def cold_run(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("HSB_COLD_CANDIDATE_CMD", raising=False)
+        mp.delenv("HSB_CACHE_OBSERVER", raising=False)
         mp.delenv("HSB_COLD_RESTART_CMD", raising=False)
         mp.setenv("HSB_OBSERVER", str(R / "mock/observer.py"))
         mp.setenv("HSB_MOCK_OBSERVER_MODE", "capture_only")
@@ -1461,6 +1463,7 @@ def test_v21_replay_compat(cold_run, tmp_path):
     legacy.mkdir()
     m = spec.read(path / "manifest.lock.json")
     m.pop("schema_version")
+    m.pop("scoring_version")
     for task in m["task"]["value"]:
         for key in (
             "require_infer_hits",
@@ -1482,11 +1485,11 @@ def test_v21_replay_compat(cold_run, tmp_path):
     for line in (path / "events.jsonl").read_bytes().splitlines():
         e = spec.loads(line)
         kind = e["event"]
-        if kind in ("cold_begin", "cold_end", "end"):
+        if kind.startswith("cold_candidate_") or kind in ("cold_begin", "cold_ready", "cold_end", "end"):
             continue
         p = spec.read(path / "blobs" / e["payload_sha256"])
         if kind == "request":
-            if ".c1." in p["phase"] or p["phase"].startswith("cold."):
+            if ".c1." in p["phase"] or p["phase"].startswith(("cold.", "active.", "cold_candidate.")):
                 continue
             p["raw"] = (path / "blobs" / p["raw_stream_digest"]).read_bytes().hex()
         if kind == "proof":
@@ -1501,7 +1504,7 @@ def test_v21_replay_compat(cold_run, tmp_path):
     assert rows["BB08"]["cold_parity"]["status"] == "unverified"
     assert (
         rows["BB08"]["verdict"]
-        == card["tasks"]["BB08"]["performance"]["tiers"]["c_high"][
+        == card["tasks"]["BB08"]["performance"]["recovery"]["tiers"]["c_high"][
             "exploratory_verdict"
         ]
     )

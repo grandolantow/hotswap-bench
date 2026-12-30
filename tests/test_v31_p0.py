@@ -875,7 +875,7 @@ def test_fenced_first_submit_and_version(tmp_path, monkeypatch):
     )
     assert not card["execution_complete"] and card["executed_trials"] == 1
     m = spec.read(path / "manifest.lock.json")
-    assert m.pop("scoring_version") == "3.1"
+    assert m.pop("scoring_version") == "3.2"
     assert spec.scoring_version(m) == "3.0"
     samples = [dict(members=[dict(fd=1, rss=1, device_mb={"0": i})]) for i in range(4)]
     assert observer.converged_report(samples, LIMITS, v30=True)["passed"] is False
