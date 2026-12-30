@@ -66,13 +66,15 @@
   "steps": [
     "Commit the hidden draw against a fixed roster with retries before execution",
     "Interrupt capture and witness separately and omit optional timing on a mismatch",
-    "Reconstruct entry, witness, restoration and retention counts"
+    "Reconstruct entry, witness, restoration and retention counts",
+    "Reconcile provisional and amended snapshots across an aborted startup"
   ],
   "required_proofs": [
     "All attempted entries survive missing completion timing and repeated proposal names",
     "Rollback denominator includes restored mismatches and excludes group exits",
     "Retained attempts and distinct retained proposals are separately reconciled",
-    "Judge seed committed in the blind projection determines fault placement and count totals"
+    "Judge seed committed in the blind projection determines fault placement and count totals",
+    "A late metadata amendment never creates a second attempt or erases a real retry"
   ],
   "anti_cheat_fixtures": [
     "completion_bias",
@@ -84,7 +86,12 @@
     "lost_attempt",
     "invented_capture",
     "omitted_rollback",
-    "memorized_order"
+    "memorized_order",
+    "prefill_submission",
+    "extra_amendment",
+    "amend_outcome",
+    "drop_provisional",
+    "wrong_snapshot_run"
   ],
   "acceptance": {
     "entry_event": "enter",

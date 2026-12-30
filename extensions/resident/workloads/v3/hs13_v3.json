@@ -14,7 +14,13 @@
   "window": "shared",
   "launches": [
     "aligned",
-    "split"
+    "split",
+    "delayed"
   ],
-  "split_at": 1
+  "split_at": 1,
+  "windows": [
+    "auxiliary",
+    "primary"
+  ],
+  "initial_epoch": 5
 }

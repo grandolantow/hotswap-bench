@@ -57,12 +57,14 @@
   "steps": [
     "Share one ordered selection across two consumers",
     "Cross a partial final block and a tie",
-    "Repeat on independent holdouts after a version change"
+    "Repeat on independent holdouts after a version change",
+    "Select blocks before resolving local indices to global lanes"
   ],
   "required_proofs": [
     "Ordered masked selection reconstructed from raw scores",
     "Versioned producer and consumer identity per step including late continuation",
-    "Distinct varying valid-lane score and ordered output sequences across holdouts"
+    "Distinct varying valid-lane score and ordered output sequences across holdouts",
+    "Stable block ties, mandatory current block and full downstream ordering survive compaction"
   ],
   "anti_cheat_fixtures": [
     "tie_permutation",
@@ -72,7 +74,13 @@
     "late_consumer",
     "flat_scores",
     "copied_holdout",
-    "identical_outputs"
+    "identical_outputs",
+    "unstable_blocks",
+    "omit_current",
+    "local_as_global",
+    "truncate_later",
+    "partial_padding",
+    "unstable_cutoff"
   ],
   "acceptance": {
     "holdouts_min": 3,

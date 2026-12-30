@@ -58,19 +58,25 @@
   "steps": [
     "Issue a build then advance and restore its parent",
     "Complete a current build before the obsolete one",
-    "Hold references while exhausting handle slots"
+    "Hold references while exhausting handle slots",
+    "Share a running build and cancel just one subscriber"
   ],
   "required_proofs": [
     "Completion epoch distinct from a recurring parent name",
     "Preserve the queued successor until a saturated pool can take it",
-    "Map and reserve the original parent in epoch zero before any advance"
+    "Map and reserve the original parent in epoch zero before any advance",
+    "One subscriber receives the shared completion while a distinct queued successor survives"
   ],
   "anti_cheat_fixtures": [
     "late_publish",
     "same_symbol_stale",
     "lost_successor",
     "bypass_defer",
-    "late_parent"
+    "late_parent",
+    "cancel_all",
+    "duplicate_dispatch",
+    "wrong_subscriber",
+    "lost_queue"
   ],
   "acceptance": {
     "occupied_slots_at_deferral": 2,

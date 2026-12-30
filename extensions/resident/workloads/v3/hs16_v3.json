@@ -1,0 +1,23 @@
+{
+  "schema": "hsb.workload/3",
+  "phases": [
+    [
+      "even",
+      1,
+      "retire"
+    ],
+    [
+      "odd",
+      2,
+      "rollback"
+    ]
+  ],
+  "layers": [
+    "left",
+    "right"
+  ],
+  "slot": "slot",
+  "layout": "packed",
+  "producer": "source",
+  "consumer": "sink"
+}

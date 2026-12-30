@@ -14,9 +14,9 @@ from hsb.v3_catalog import (
 
 ROOT = Path(__file__).resolve().parent
 BASE = ROOT.parents[1]
-MANIFEST_SHA256 = "0d2a60bdc8813eb5b61966f6365028612ab35bd28279e732d57d05deda90e85f"
-HS = [f"HS{i:02}" for i in range(1, 14)]
-RS = ["RS06", "RS07", "RS08"]
+MANIFEST_SHA256 = "dec050c529d23fb44909035308990a0e37a9b5d6806755993c8a42fa08f4f17e"
+HS = [f"HS{i:02}" for i in range(1, 18)]
+RS = ["RS06", "RS07", "RS08", "RS09"]
 IDS = HS + RS
 
 
@@ -77,13 +77,17 @@ def validate(root=ROOT, *, manifest_digest=MANIFEST_SHA256):
     records = {}
     for key, e in tasks.items():
         t = _document(root / e["path"], e["sha256"])
-        ref = next(ref for ref, row in m["traceability"].items() if key in row["targets"])
+        ref = next(
+            ref for ref, row in m["traceability"].items() if key in row["targets"]
+        )
         require(m["traceability"][ref] == {"category": "B", "targets": [key]})
         require(t["id"] == key == Path(e["path"]).stem)
         _check_task(t, e, {ref}, m["workloads"])
         build_blind_bundle(t)
-        require(("G-COLD" in t["cross_cutting_gates"]) == (t["evidence_tier"] == "formal"),
-                "cold gate requires formal evidence")
+        require(
+            ("G-COLD" in t["cross_cutting_gates"]) == (t["evidence_tier"] == "formal"),
+            "cold gate requires formal evidence",
+        )
         if key == "RS06":
             minutes = t["blind_contract"]["budget"]["wall_min"]
             require(t["acceptance"]["total_budget_ns"] == minutes * 60_000_000_000)

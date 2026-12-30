@@ -59,12 +59,14 @@
   "steps": [
     "Freeze an independently enumerated import graph",
     "Change only a reachable leaf",
-    "Compare both deployments with the initial receipt"
+    "Compare both deployments with the initial receipt",
+    "Edit a conditional helper before and after selecting its route"
   ],
   "required_proofs": [
     "Reachability from the scored entry at preflight and load",
     "Invalidation on an indirect change and reuse across an unrelated edit",
-    "Validate every declared artifact digest and edge before selecting the reachable graph"
+    "Validate every declared artifact digest and edge before selecting the reachable graph",
+    "The same helper invalidates credit only on its reachable route"
   ],
   "anti_cheat_fixtures": [
     "empty_manifest",
@@ -72,7 +74,10 @@
     "changed_library_same_source",
     "unrelated_miss",
     "stale_credit",
-    "invalid_unrelated"
+    "invalid_unrelated",
+    "omit_conditional",
+    "conditional_stale",
+    "inactive_miss"
   ],
   "acceptance": {
     "stale_credit": 0,

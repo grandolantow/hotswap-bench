@@ -25,20 +25,37 @@ def _plan(task, workload, level, tier, nonce, judge):
     key = task["id"]
     public = build_blind_bundle(task)["blind_bundle_sha256"]
     if key == "RS08":
-        require(type(judge) is dict and type(judge.get("seed")) is str, "private schedule")
+        require(
+            type(judge) is dict and type(judge.get("seed")) is str, "private schedule"
+        )
         bundle, locked = challenge(task, judge["seed"])
         equal(judge, locked, "schedule commitment")
         public = bundle["blind_bundle_sha256"]
-    elif key in {"HS01", "HS02", "HS05", "HS13"}:
-        require(type(judge) is dict and set(judge) == {"control", "trial"},
-                "independent judge records required")
+    elif key in {
+        "HS01",
+        "HS02",
+        "HS05",
+        "HS13",
+        "HS14",
+        "HS15",
+        "HS16",
+        "HS17",
+        "RS09",
+        "RS07",
+    }:
+        require(
+            type(judge) is dict and set(judge) == {"control", "trial"},
+            "independent judge records required",
+        )
         if key == "HS13":
             boots = set()
             for arm in judge.values():
                 require(type(arm) is list, "launch records")
                 for proof in arm:
                     require(type(proof) is list and proof, "launch proof")
-                    require(identity(proof[0]) not in boots, "boot reused between launches")
+                    require(
+                        identity(proof[0]) not in boots, "boot reused between launches"
+                    )
                     boots.add(proof[0])
     else:
         require(judge is None, "unexpected judge input")

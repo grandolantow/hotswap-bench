@@ -10,5 +10,9 @@
     "current",
     "next"
   ],
-  "symbol": "step"
+  "symbol": "step",
+  "subscribers": [
+    "left",
+    "right"
+  ]
 }

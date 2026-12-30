@@ -33,6 +33,12 @@
       "rollback"
     ],
     [
+      "alias",
+      "y",
+      8,
+      "suppress"
+    ],
+    [
       "two",
       "y",
       8,
@@ -60,7 +66,7 @@
       "one",
       "y",
       8,
-      "publish"
+      "pretrial"
     ]
   ],
   "counter_mode": "process_high_water"

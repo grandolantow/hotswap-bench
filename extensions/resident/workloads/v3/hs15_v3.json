@@ -1,0 +1,12 @@
+{
+  "schema": "hsb.workload/3",
+  "cases": [
+    "departing",
+    "primary",
+    "fallback",
+    "reused",
+    "sibling",
+    "unknown",
+    "timeout"
+  ]
+}

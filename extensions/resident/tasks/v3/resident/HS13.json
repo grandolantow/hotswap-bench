@@ -60,13 +60,15 @@
   "steps": [
     "Trace a fresh warmup through capture and first replay",
     "Advance only a subset of peers at the capture boundary",
-    "Locate the first split and fence that generation"
+    "Locate the first split and fence that generation",
+    "Separate publication from local deadline checks across independent windows"
   ],
   "required_proofs": [
     "Rank-complete traces keyed by launch, collective window and call ordinal",
     "Missing-peer sets derived from simultaneous epoch cohorts",
     "No replay or timing credit after a split before the first replay",
-    "Independent fresh process identity and launch time before first call with zero persistent cache reads"
+    "Independent fresh process identity and launch time before first call with zero persistent cache reads",
+    "Timeout state remains latched when delayed peers advance beyond early publishers"
   ],
   "anti_cheat_fixtures": [
     "epoch_flattened",
@@ -77,7 +79,10 @@
     "invented_timing",
     "missing_peer",
     "premature_fence",
-    "unobserved_boot"
+    "unobserved_boot",
+    "late_as_first",
+    "cleared_timeout",
+    "wrong_window"
   ],
   "acceptance": {
     "epoch_step": 1,

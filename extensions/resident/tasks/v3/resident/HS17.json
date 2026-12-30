@@ -1,0 +1,89 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS17",
+  "goal": "Collective order under incomplete local measurements",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 40,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-64"
+  ],
+  "workload": "workloads/v3/hs17_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs17_v3.json",
+    "budget": {
+      "wall_min": 40
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Collect valid and optional empty records across peers",
+    "Drop a local sample and vary nonempty lengths",
+    "Check the workload marker in the following round"
+  ],
+  "required_proofs": [
+    "Independent timestamps determine spread and invalid measurements",
+    "All peers preserve workload order and reach the following round within budget"
+  ],
+  "anti_cheat_fixtures": [
+    "subset_gather",
+    "paired_with_work",
+    "invented_spread",
+    "discarded_measurement",
+    "ignored_mismatch",
+    "stalled_round",
+    "wrong_followup"
+  ],
+  "acceptance": {
+    "round_ticks": 8
+  },
+  "healthy_control": {
+    "scenario": "Both synchronized and separate observations preserve the workload schedule",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

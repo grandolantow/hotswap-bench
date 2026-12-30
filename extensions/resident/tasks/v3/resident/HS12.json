@@ -59,13 +59,15 @@
     "Replace a flat copy with a blocked view at the final legal byte",
     "Replay the destination map through both readers",
     "Shift the view beyond storage then collide two rows",
-    "Change element width and pitch and truncate source storage"
+    "Change element width and pitch and truncate source storage",
+    "Index sliced storage along either logical axis"
   ],
   "required_proofs": [
     "Source and destination byte spans derived from logical coordinates and declared units",
     "Exact producer transfers and both physical reader maps",
     "Invalid view rejected before any capture or access",
-    "Separate narrow and wide transfers with different block widths and a source bound challenge"
+    "Separate narrow and wide transfers with different block widths and a source bound challenge",
+    "Nonzero base offsets and flattened indices preserve the last legal byte and reject overflow before install"
   ],
   "anti_cheat_fixtures": [
     "end_off_by_one",
@@ -77,7 +79,12 @@
     "padded_column",
     "narrow_pitch",
     "wide_block",
-    "source_overrun"
+    "source_overrun",
+    "wrong_index_axis",
+    "slice_last_byte",
+    "flatten_overflow",
+    "install_too_early",
+    "flat_mismatch"
   ],
   "acceptance": {
     "reads_per_element": 2,

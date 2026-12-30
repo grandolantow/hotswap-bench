@@ -57,13 +57,15 @@
   "steps": [
     "Inventory pinned originals and take per-rank startup counters before the first load",
     "Exercise byte refusal, rollback, failed post-open probe and exact reuse at capacity",
-    "Attempt publication after individually small changes accumulate on a peer"
+    "Attempt publication after individually small changes accumulate on a peer",
+    "Suppress a byte duplicate before opening and sample again before the next trial"
   ],
   "required_proofs": [
     "Pre-open votes and observed opens reconcile to immutable revision keys on every rank",
     "Retained slots survive binding rollback and probe failure",
     "Publication follows the largest per-counter startup delta across ranks",
-    "Reconcile high-water step and startup deltas with retained revisions and post-open slot and byte totals"
+    "Reconcile high-water step and startup deltas with retained revisions and post-open slot and byte totals",
+    "Suppression charges nothing and the next pretrial vote preserves cumulative pressure"
   ],
   "anti_cheat_fixtures": [
     "omit_originals",
@@ -81,7 +83,10 @@
     "lost_pin",
     "phantom_slot",
     "post_open_bytes",
-    "reversed_counters"
+    "reversed_counters",
+    "suppressed_open",
+    "suppressed_charge",
+    "pretrial_bypass"
   ],
   "acceptance": {
     "max_slots": 4,

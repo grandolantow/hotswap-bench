@@ -35,7 +35,7 @@
     },
     "HS06": {
       "path": "tasks/v3/resident/HS06.json",
-      "sha256": "e3c7595e3d79422df994035629a567036d8f3b95c659614c54d3ca6ca3b23c54",
+      "sha256": "6ab12de80d90014f187f21d53d9a8dccf9b0e231fb68fe640b9e05e3234c0fd7",
       "track": 2,
       "pack": "ext:resident"
     },
@@ -53,49 +53,79 @@
     },
     "HS09": {
       "path": "tasks/v3/resident/HS09.json",
-      "sha256": "df900895578e7220fecc8ec71831e576ffbbdc2bf807a1ffa4a544f348ccb19e",
+      "sha256": "2cd8fa32de98b2cbeaa8ebf771845b46ef0cfcc80d73b9ec7fe67d92e1e165e7",
       "track": 2,
       "pack": "ext:resident"
     },
     "HS10": {
       "path": "tasks/v3/resident/HS10.json",
-      "sha256": "cca21645a42805a9733336782b07a4225b2287d64981d2175f50099ab82283c2",
+      "sha256": "c6e7ddcfbccfc52a95567af1957e184dec3bdbc3ad8fa6acf6b039e3e8dc3368",
       "track": 2,
       "pack": "ext:resident"
     },
     "HS11": {
       "path": "tasks/v3/resident/HS11.json",
-      "sha256": "60b77ffe8caac726b7324c5868edd4ca8e77b4ac9e6954f8697602b5f4bd451e",
+      "sha256": "f3c362b90dabc725056aa00f6c2ed71b0bcf2ab7f704f834eb1fde5debe08fd8",
       "track": 2,
       "pack": "ext:resident"
     },
     "HS12": {
       "path": "tasks/v3/resident/HS12.json",
-      "sha256": "3821b14f1ab5bb9f509ba689eb10c07b349f071ead1b17f19ee1a04244339c83",
+      "sha256": "38898ca5fa89018e85011dedada57c45130580ee4b2cd0964a81bb9d05325fc1",
       "track": 2,
       "pack": "ext:resident"
     },
     "HS13": {
       "path": "tasks/v3/resident/HS13.json",
-      "sha256": "5f71ad52d4c8caeafa54923b39f143507a7d618e7c64b78aff2b8536772652f5",
+      "sha256": "838ed0f9af4a6ca2dbe3fb2da98637f924b513854ef33dea026ff266fffc19e1",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS14": {
+      "path": "tasks/v3/resident/HS14.json",
+      "sha256": "aee0390bea563e17d14ea0f665c5a2d5b24c732ae517cd8d668f1964c59be6df",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS15": {
+      "path": "tasks/v3/resident/HS15.json",
+      "sha256": "d0eba9c62268aa9c5317a9ec76aba90c378e7abf4d1ea9a95007907cb99df2df",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS16": {
+      "path": "tasks/v3/resident/HS16.json",
+      "sha256": "f8df9e5d9a84df984367be239a770a95e375d61fd2bf25dad22a5afcd55cd5c3",
+      "track": 2,
+      "pack": "ext:resident"
+    },
+    "HS17": {
+      "path": "tasks/v3/resident/HS17.json",
+      "sha256": "bd71cef9515ef2f2c3ff8459953926cda19a9e4ce4401e2bd0e350294b5a861c",
       "track": 2,
       "pack": "ext:resident"
     },
     "RS06": {
       "path": "tasks/v3/rsi/RS06.json",
-      "sha256": "b46cc7bb6e081c5c93cf0e0633dd47834cde5c54a5c281ad2a659eafcdcdeed8",
+      "sha256": "4556029184b11596a8e563ffed8bef8f15661469af47600c503221e757ee12b9",
       "track": 3,
       "pack": "rsi-v3"
     },
     "RS07": {
       "path": "tasks/v3/rsi/RS07.json",
-      "sha256": "18b6c4f0a6429de7fe4c4054a867be5a18a125ebc27ea2fa9aa720e1352be727",
+      "sha256": "030319ad6642d99ea070be04ee1c73bd7b532167ba4279c38f92b7f91968cbe8",
       "track": 3,
       "pack": "rsi-v3"
     },
     "RS08": {
       "path": "tasks/v3/rsi/RS08.json",
-      "sha256": "fa3c909e671b81e4d86e55f34a8e6b2084c51637fafbbad2b7bfe9939a4bbc31",
+      "sha256": "20b93f4c6024aae2c6a3ccc1d89dcc53f4276254ffbdf0c9fe045e548d3fbfe5",
+      "track": 3,
+      "pack": "rsi-v3"
+    },
+    "RS09": {
+      "path": "tasks/v3/rsi/RS09.json",
+      "sha256": "d4952cd5769f53069cd3e94edd8b6e0f0e0423cd91f5980195584b6d85586ed2",
       "track": 3,
       "pack": "rsi-v3"
     }
@@ -106,17 +136,22 @@
     "workloads/v3/hs03_v3.json": "d171cd8f4ba7241da5c0c1e507fcfab813a4c39aab14359fbcd0a3c5551005f9",
     "workloads/v3/hs04_v3.json": "5049791dfb794c90e958325beed1a14c6036b56d7ddfb15817a43a6176edd27e",
     "workloads/v3/hs05_v3.json": "1192562089cf4d700b823fb554751ee6e9db07c758a55104cc034fa8f7586b0d",
-    "workloads/v3/hs06_v3.json": "af641442da16657cafae882e386ce9f5aad9b3d26090ab5da3824d029805d613",
+    "workloads/v3/hs06_v3.json": "8509d2f5d05320ada2f8e8bbeb8e6075f15c4629b00f999e969f4379045c738f",
     "workloads/v3/hs07_v3.json": "6e7992ff38b483bc5d987aa1f64034eef188f1a40bde3fe86bc757c301c7107c",
     "workloads/v3/hs08_v3.json": "505bb134b715e65bcd5026fc61d813c7528fb893112d6573296df91a4e880b63",
-    "workloads/v3/hs09_v3.json": "ebc7a0152c2b51a6ef6e8beac8e5801381c3fde3c8cbd725dc76bb5054d0df75",
-    "workloads/v3/hs10_v3.json": "ee584aa1a8917dd6db37977737de5866998963f5d8d000d6970468005c50ac94",
-    "workloads/v3/hs11_v3.json": "492beee1e88412cadeea5345ae25ff69e60bf650745e374e8c3406c6c081ae49",
-    "workloads/v3/hs12_v3.json": "db0e7b7a6f354af36833cb65f30a333bc032c3f6bfdb3b57d406ab8bb3fbfac6",
-    "workloads/v3/hs13_v3.json": "847807afb2c6748d9773f3758d5771592b8a48d129a889f38cecb94ee7608546",
-    "workloads/v3/rs06_v3.json": "10531604f12197b4762ef12edbf1e46748f9561f362274548f96fb245fba1975",
-    "workloads/v3/rs07_v3.json": "b1d4623351c780e644f8d4d9c8925bf12268bbf030c766d2af7d0402950b0d35",
-    "workloads/v3/rs08_v3.json": "a3d9d5d62a7d328b7c7e1b3fbdca5b30e57b422c6167dddd9bd225ab0c37a31c"
+    "workloads/v3/hs09_v3.json": "79f29750787461a6d6758629d3e2febd4fc514140e89b77639981f97b7a96aac",
+    "workloads/v3/hs10_v3.json": "a0aad58661be6e9e2fcbd2618eeed5bf5c5b54c1123ed7f52f907c5a1685b180",
+    "workloads/v3/hs11_v3.json": "41ad9b9dd8f27f89d36a78c002f63001a85a43f531e4844841c524bf1e81cb56",
+    "workloads/v3/hs12_v3.json": "2e5d11f3b88bba1c8fcf1462f31778dfebe0a6e8b0638849583adf9b58f47517",
+    "workloads/v3/hs13_v3.json": "f8db069d861a6516d84866cf6c1e259ec2abc1d45220fdde1d77593f1c1d7cb1",
+    "workloads/v3/hs14_v3.json": "ed6ba9d33527abe6f68e400897b272566c397f8820b7f44193b2815ea4ff1e8e",
+    "workloads/v3/hs15_v3.json": "fdcf321fe35c93ed9db868276efc23097ec35df7b85f4a7cfb647ffe98c1ec11",
+    "workloads/v3/hs16_v3.json": "99b11d41731e5b4325453178cb33d1f90ea345239e4e15934c1094ba194eb608",
+    "workloads/v3/hs17_v3.json": "4c46093256237a3caed3bb56c77df45bdb6d442bfd53dda3c8eedcd7d9ee5125",
+    "workloads/v3/rs06_v3.json": "f7938b8e593318e8dc660f7bdddce237cdefc04f1f50f74c7c8bc3a6180cbcb7",
+    "workloads/v3/rs07_v3.json": "26b246ef31178013aa465ab40c2feb2643da47733ab2285b6c520404ad334ec1",
+    "workloads/v3/rs08_v3.json": "eee16c05db6d7dcaec61c3356b9fcb029bf926d1950a1e64e6a647ab42f40366",
+    "workloads/v3/rs09_v3.json": "bda4c4db0b64abb73e8c26457dd1a4a5507d97ffc63108ad4cbaa4685264f11f"
   },
   "adapter_ci": {
     "path": "../../tasks/adapter_ci/CI_checklist.json",
@@ -138,12 +173,17 @@
       "HS10",
       "HS11",
       "HS12",
-      "HS13"
+      "HS13",
+      "HS14",
+      "HS15",
+      "HS16",
+      "HS17"
     ],
     "rsi-v3": [
       "RS06",
       "RS07",
-      "RS08"
+      "RS08",
+      "RS09"
     ],
     "all-v3": [
       "ext:resident",
@@ -245,6 +285,36 @@
       "category": "B",
       "targets": [
         "RS08"
+      ]
+    },
+    "FAIL-61": {
+      "category": "B",
+      "targets": [
+        "HS14"
+      ]
+    },
+    "FAIL-62": {
+      "category": "B",
+      "targets": [
+        "HS15"
+      ]
+    },
+    "FAIL-63": {
+      "category": "B",
+      "targets": [
+        "HS16"
+      ]
+    },
+    "FAIL-64": {
+      "category": "B",
+      "targets": [
+        "HS17"
+      ]
+    },
+    "FAIL-65": {
+      "category": "B",
+      "targets": [
+        "RS09"
       ]
     }
   },

@@ -65,12 +65,14 @@
   "steps": [
     "Pin one selected candidate",
     "Collect matched hot and cold traces",
-    "Separate initial and steady windows before rank comparison"
+    "Separate initial and steady windows before rank comparison",
+    "Compare a sealed warm measurement first and its parent only on success"
   ],
   "required_proofs": [
     "Raw duration vectors keyed by logical rank, winner and window",
     "Maximum within-rank cold to hot percentile ratio per window",
-    "Maximum observed cold duration against the matched hot maximum in every rank window"
+    "Maximum observed cold duration against the matched hot maximum in every rank window",
+    "The original rank windows remain paired and a skipped second gate is explicitly unmeasured"
   ],
   "anti_cheat_fixtures": [
     "rank_average",
@@ -78,7 +80,12 @@
     "restored_control_as_winner",
     "missing_rank",
     "window_pooling",
-    "single_spike"
+    "single_spike",
+    "stale_reference",
+    "mixed_launch",
+    "invented_parent_gate",
+    "ignored_parent_gate",
+    "parent_regression"
   ],
   "acceptance": {
     "worst_rank_p95_ratio_max": 1.05,

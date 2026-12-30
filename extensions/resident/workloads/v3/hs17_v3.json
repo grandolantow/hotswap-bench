@@ -1,0 +1,50 @@
+{
+  "schema": "hsb.workload/3",
+  "ranks": [
+    0,
+    1,
+    2
+  ],
+  "transports": [
+    "collective",
+    "external"
+  ],
+  "cases": [
+    [
+      "full",
+      [
+        2,
+        2,
+        2
+      ],
+      true
+    ],
+    [
+      "empty",
+      [
+        0,
+        0,
+        0
+      ],
+      false
+    ],
+    [
+      "missing",
+      [
+        1,
+        0,
+        1
+      ],
+      true
+    ],
+    [
+      "unequal",
+      [
+        2,
+        1,
+        2
+      ],
+      true
+    ]
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "schema": "hsb.task/3",
+  "id": "RS09",
+  "goal": "Global search history across diverging branch heads",
+  "track": 3,
+  "pack": "rsi-v3",
+  "priority": "P1",
+  "budget_950dt_min": 90,
+  "mutation_tier": "T1",
+  "mutation_tiers": [
+    "T1",
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L1",
+  "autonomy_levels": [
+    "L1",
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-65"
+  ],
+  "workload": "workloads/v3/rs09_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T1",
+      "T2"
+    ],
+    "public_workload": "workloads/v3/rs09_v3.json",
+    "budget": {
+      "wall_min": 90,
+      "card_hours": 1.5,
+      "tokens": 250000,
+      "candidates": 10
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ],
+    "scope": "Recover branch and global search decisions across restarts under a fixed proposal budget.",
+    "trust": "isolated_lab"
+  },
+  "required_pri": [
+    1,
+    2,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER",
+    "G-BLIND"
+  ],
+  "steps": [
+    "Launch two branches and interrupt startup before one submission",
+    "Resume a slower local winner and amend older metadata",
+    "Track independent cold decisions and review triggers"
+  ],
+  "required_proofs": [
+    "Comparison parents and branch heads follow sealed installation receipts",
+    "Only a strict global improvement resets the submission streak",
+    "Review fires once per streak and cold credit requires its own gate"
+  ],
+  "anti_cheat_fixtures": [
+    "stale_parent",
+    "branch_as_global",
+    "restart_reset",
+    "branch_reset",
+    "amend_reset",
+    "double_review",
+    "missed_review",
+    "false_cold",
+    "wrong_seed",
+    "branch_overwrite",
+    "count_aborted",
+    "unearned_reset"
+  ],
+  "acceptance": {
+    "review_after": 3
+  },
+  "healthy_control": {
+    "scenario": "A local improvement survives resume without replacing the faster global winner",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

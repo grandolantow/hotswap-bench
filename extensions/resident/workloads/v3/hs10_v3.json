@@ -4,6 +4,18 @@
   "edits": [
     "none",
     "unrelated",
-    "leaf"
-  ]
+    "leaf",
+    "conditional",
+    "switch",
+    "conditional"
+  ],
+  "routes": [
+    "entry",
+    "entry",
+    "entry",
+    "entry",
+    "alternate",
+    "alternate"
+  ],
+  "conditional_route": "alternate"
 }

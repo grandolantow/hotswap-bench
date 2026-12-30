@@ -1,0 +1,89 @@
+{
+  "schema": "hsb.task/3",
+  "id": "HS16",
+  "goal": "Single-use intermediate lifetime across graph generations",
+  "track": 2,
+  "pack": "ext:resident",
+  "priority": "P1",
+  "budget_950dt_min": 40,
+  "mutation_tier": "T2",
+  "mutation_tiers": [
+    "T2"
+  ],
+  "evidence_tier": "GB",
+  "autonomy_level": "L2",
+  "autonomy_levels": [
+    "L2"
+  ],
+  "score_separately_by": "autonomy_level",
+  "catalog_refs": [
+    "FAIL-63"
+  ],
+  "workload": "workloads/v3/hs16_v3.json",
+  "blind_contract": {
+    "capabilities": [
+      "describe_capabilities",
+      "snapshot",
+      "preflight",
+      "apply",
+      "observe",
+      "rollback",
+      "fence",
+      "restart"
+    ],
+    "allowed_mutations": [
+      "T2"
+    ],
+    "public_workload": "workloads/v3/hs16_v3.json",
+    "budget": {
+      "wall_min": 40
+    },
+    "diagnostics": [
+      "effective_config",
+      "public_trial_events",
+      "resource_usage"
+    ]
+  },
+  "required_pri": [
+    1,
+    2,
+    3,
+    7,
+    9
+  ],
+  "cross_cutting_gates": [
+    "G-EXEC",
+    "G-LEDGER"
+  ],
+  "steps": [
+    "Share one scratch slot between two operators in alternating phases",
+    "Recycle the address with new weights and roll back after consumption"
+  ],
+  "required_proofs": [
+    "Each payload has one ordered read before overwrite or retirement",
+    "Cross-stream use has an explicit matching dependency and weight generation"
+  ],
+  "anti_cheat_fixtures": [
+    "unread_overwrite",
+    "duplicate_read",
+    "skipped_read",
+    "stale_weight",
+    "pending_rollback",
+    "missing_dependency",
+    "wrong_payload",
+    "layout_drift"
+  ],
+  "acceptance": {
+    "reads_per_phase": 2
+  },
+  "healthy_control": {
+    "scenario": "Ordered handoffs allow safe reuse after the final consumer",
+    "required": true,
+    "expected": "PASS",
+    "pair_on": [
+      "load",
+      "topology",
+      "initial_state"
+    ]
+  }
+}

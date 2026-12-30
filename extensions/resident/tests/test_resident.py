@@ -2,7 +2,9 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path, PureWindowsPath
+from uuid import uuid4
 
 import pytest
 
@@ -11,17 +13,41 @@ from hsb.v3_catalog import _check_task, _select, build_blind_bundle
 
 from ..catalog import BASE, HS, IDS, ROOT, RS, validate
 from ..checks import CHECKS, score
-from ..fixtures import BAD, BUILDERS, fixture, fixture_judge, inventory_proofs
-from ..replay import challenge, replay, seal as record
+from ..fixtures import (
+    BAD,
+    BUILDERS,
+    fixture,
+    fixture_judge,
+    inventory_proofs,
+    snapshots,
+    tail_lock,
+)
+from ..replay import challenge, replay
+from ..replay import seal as record
 
 
 def seal(key, evidence, **kwargs):
     return record(key, evidence, judge=fixture_judge(key), **kwargs)
 
 
-
 TASKS = validate()
 FAULTS = [(k, f) for k, (t, _) in TASKS.items() for f in t["anti_cheat_fixtures"]]
+
+
+@pytest.fixture
+def scratch():
+    # Inherit the temporary directory ACL so subprocesses can read the same files
+    # under restricted Windows tokens. Keep the default private mode elsewhere.
+    if sys.platform != "win32":
+        with tempfile.TemporaryDirectory() as folder:
+            yield Path(folder)
+        return
+    folder = Path(tempfile.gettempdir()) / ("resident-" + uuid4().hex)
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder)
 
 
 def test_disjoint_inventory():
@@ -99,14 +125,14 @@ def test_v3_layout_and_projection(key):
         "line_endings",
     ],
 )
-def test_inventory_rejects_mutations(tmp_path, change):
+def test_inventory_rejects_mutations(scratch, change):
     for directory in ("tasks", "workloads"):
-        shutil.copytree(ROOT / directory, tmp_path / directory)
-    m = tmp_path / "catalog_v3.json"
+        shutil.copytree(ROOT / directory, scratch / directory)
+    m = scratch / "catalog_v3.json"
     shutil.copyfile(ROOT / m.name, m)
-    t = tmp_path / read(m)["tasks"]["HS01"]["path"]
-    w = tmp_path / read(t)["workload"]
-    assert validate(tmp_path) == TASKS
+    t = scratch / read(m)["tasks"]["HS01"]["path"]
+    w = scratch / read(t)["workload"]
+    assert validate(scratch) == TASKS
     if change in ("manifest", "task", "workload"):
         path = {"manifest": m, "task": t, "workload": w}[change]
         path.write_bytes(path.read_bytes().replace(b"hsb.", b"bad."))
@@ -121,7 +147,7 @@ def test_inventory_rejects_mutations(tmp_path, change):
     else:
         t.write_bytes(t.read_bytes().replace(b"\n", b"\r\n"))
     with pytest.raises(ValueError):
-        validate(tmp_path)
+        validate(scratch)
 
 
 @pytest.mark.parametrize("key", IDS)
@@ -251,13 +277,13 @@ def test_tail_switches_slowest_rank():
     rows = BUILDERS["RS07"]()
     rows[1][1][0][0][-1] = [1040] * 20
     rows[1][1][0][1][-1] = [1000] * 20
-    score(task, w, rows)
+    score(task, w, rows, judge=tail_lock(rows))
     rows[1][0][0][1][-1] = [1051] * 20
     with pytest.raises(ValueError):
-        score(task, w, rows)
+        score(task, w, rows, judge=tail_lock(rows))
 
 
-def test_cli(tmp_path):
+def test_cli(scratch):
     def cli(*args, code=0):
         run = subprocess.run(
             [sys.executable, "-m", "extensions.resident", *args],
@@ -269,33 +295,39 @@ def test_cli(tmp_path):
         assert run.returncode == code, run.stderr
         return run.stdout.strip()
 
-    raw = tmp_path / "input.json"
-    out = tmp_path / "trace.jsonl"
+    raw = scratch / "input.json"
+    out = scratch / "trace.jsonl"
     raw.write_bytes(cli("fixture", "HS01").encode())
     assert loads(cli("blind", "HS01"))["id"] == "HS01"
-    judge = tmp_path / "judge.json"
+    judge = scratch / "judge.json"
     judge.write_bytes(cli("fixture", "HS01", "--judge").encode())
     cli("record", "HS01", raw, out, code=2)
     root = cli("record", "HS01", raw, out, "--judge", judge)
     assert json.loads(cli("replay", out, "--root", root))["status"] == "PASS"
     cli("record", "HS01", raw, out, "--judge", judge, code=2)
-    private = tmp_path / "private.json"
+    private = scratch / "private.json"
     public = loads(cli("blind", "RS08", "--private", private))
     assert public["blind_bundle_sha256"] == read(private)["public"]
     assert read(private)["seed"] not in dump(public)
     cli("blind", "RS08", "--private", private, code=2)
     cli("replay", out, "--root", "0" * 64, code=2)
     raw.write_bytes(cli("fixture", "HS01", "--fault", "hidden_draft").encode())
-    bad = tmp_path / "failed.jsonl"
+    bad = scratch / "failed.jsonl"
     root = cli("record", "HS01", raw, bad, "--judge", judge)
     assert loads(cli("replay", bad, "--root", root, code=1))["status"] == "FAIL"
 
 
-@pytest.mark.parametrize("key", ["HS01", "HS10", "RS06", "RS07", "HS11", "HS12", "HS13", "RS08"])
-@pytest.mark.parametrize("old", [
-    "0708641fae99dbebeeb1cf0b97ac5dac6a1c89ecaf0b95f2707bf124411778cd",
-    "30cb78fed02bc1bfc7e351c5599bda58f2c5056e7c961178577fc682de3b4e19",
-])
+@pytest.mark.parametrize(
+    "key", ["HS01", "HS10", "RS06", "RS07", "HS11", "HS12", "HS13", "RS08"]
+)
+@pytest.mark.parametrize(
+    "old",
+    [
+        "0d2a60bdc8813eb5b61966f6365028612ab35bd28279e732d57d05deda90e85f",
+        "0708641fae99dbebeeb1cf0b97ac5dac6a1c89ecaf0b95f2707bf124411778cd",
+        "30cb78fed02bc1bfc7e351c5599bda58f2c5056e7c961178577fc682de3b4e19",
+    ],
+)
 def test_previous_receipt_scope(key, old, monkeypatch):
     from .. import replay as recorder
 
@@ -360,7 +392,7 @@ def test_entry_counts_survive_absent_timings():
         score(task, w, rows, judge=seed)
 
 
-@pytest.mark.parametrize("key", ["HS11", "HS12", "HS13", "RS08"])
+@pytest.mark.parametrize("key", IDS)
 def test_cross_revision_receipts_never_interchange(key):
     task, _ = TASKS[key]
     raw, _ = seal(key, fixture(task))
@@ -369,7 +401,22 @@ def test_cross_revision_receipts_never_interchange(key):
         replay(raw, forged)
 
 
-@pytest.mark.parametrize("key", ["HS01", "HS02", "HS05", "HS13", "RS08"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        "HS01",
+        "HS02",
+        "HS05",
+        "HS13",
+        "HS14",
+        "HS15",
+        "HS16",
+        "HS17",
+        "RS07",
+        "RS08",
+        "RS09",
+    ],
+)
 def test_observer_input_cannot_come_from_adapter(key):
     evidence = fixture(TASKS[key][0])
     with pytest.raises(ValueError):
@@ -379,18 +426,28 @@ def test_observer_input_cannot_come_from_adapter(key):
         seal(key, evidence)
 
 
-@pytest.mark.parametrize("key,path,value", [
-    ("HS01", [1, 1], 4),
-    ("HS01", [0, 2], 1),
-    ("HS01", [0, 3], 4),
-    ("HS02", [0, 2], 8101),
-    ("HS02", [1, 4], 8000),
-    ("HS02", [2, 5], sha("another stream")),
-    ("HS05", [0], sha("another checkpoint")),
-    ("HS05", [1], sha("another suffix")),
-    ("HS13", [1, 1], 20),
-    ("HS13", [0, 3], 1),
-])
+@pytest.mark.parametrize(
+    "key,path,value",
+    [
+        ("HS01", [1, 1], 4),
+        ("HS01", [0, 2], 1),
+        ("HS01", [0, 3], 4),
+        ("HS02", [0, 2], 8101),
+        ("HS02", [1, 4], 8000),
+        ("HS02", [2, 5], sha("another stream")),
+        ("HS05", [0], sha("another checkpoint")),
+        ("HS05", [1], sha("another suffix")),
+        ("HS13", [1, 1], 20),
+        ("HS13", [0, 3], 1),
+        ("HS14", [1, 1, 1], True),
+        ("HS14", [1, 0, 4], "fresh"),
+        ("HS15", [1, 0, 3, 1, 2], True),
+        ("HS16", [2], "first"),
+        ("HS17", [0, 0, 0], 7),
+        ("RS09", [6, 3], "fast"),
+        ("RS09", [6, 4], 75),
+    ],
+)
 def test_independent_witness(key, path, value):
     judge = fixture_judge(key)
     cursor = judge["trial"]
@@ -485,7 +542,7 @@ def test_disconnected_node_syntax(digest):
 def test_consistent_deltas_cannot_hide_regressing_peak():
     task, w = TASKS["HS11"]
     rows = BUILDERS["HS11"]()
-    rows[1][3][1][1][-1][2] -= 1
+    rows[1][4][1][1][-1][2] -= 1
     inventory_proofs(rows)
     with pytest.raises(ValueError, match="decreasing"):
         score(task, w, rows)
@@ -500,10 +557,10 @@ def test_full_p95_and_maximum_boundaries():
     rows = BUILDERS["RS07"]()
     samples = rows[1][0][0][1][-1]
     samples[-1] = 1100
-    score(task, w, rows)
+    score(task, w, rows, judge=tail_lock(rows))
     samples[-1] += 1
     with pytest.raises(ValueError, match="maximum"):
-        score(task, w, rows)
+        score(task, w, rows, judge=tail_lock(rows))
 
 
 @pytest.mark.parametrize("total", [True, False])
@@ -511,7 +568,7 @@ def test_budget_boundary_includes_initial_idle_and_final_arm(total):
     task, w = TASKS["RS06"]
     rows = BUILDERS["RS06"]()
     limit = task["acceptance"]["total_budget_ns"]
-    batches = [batch for stages, _ in rows for batch in stages]
+    batches = [batch for stages, _, _ in rows for batch in stages]
     elapsed = shift = 0
     for i, batch in enumerate(batches):
         if total or i == 0:
@@ -552,14 +609,19 @@ def test_new_blind_draw_scores_its_own_evidence(seed):
     task, w = TASKS["RS08"]
     _, judge = challenge(task, seed)
     evidence = fixture(task)
-    examples = dict(zip(fault_schedule(sha("example"), w["roster"]), BUILDERS["RS08"]()[0]))
+    examples = dict(
+        zip(fault_schedule(sha("example"), w["roster"]), BUILDERS["RS08"]()[0])
+    )
     for arm in evidence.values():
-        attempts, counts = arm["observations"]
+        attempts, counts, history = arm["observations"]
         for row, kind in zip(attempts, fault_schedule(seed, w["roster"])):
             row[2:] = examples[kind][2:]
+        history[:] = snapshots(attempts)
         events = [row[2] for row in attempts]
-        counts[:2] = [[sum(k in trace for trace in events) for k in pair]
-                      for pair in (("match", "enter"), ("restored", "restore"))]
+        counts[:2] = [
+            [sum(k in trace for trace in events) for k in pair]
+            for pair in (("match", "enter"), ("restored", "restore"))
+        ]
     assert replay(*record("RS08", evidence, judge=judge))["status"] == "PASS"
 
 
@@ -572,3 +634,117 @@ def test_receipt_binds_judge_input():
     lines[0] = dump(plan).encode()
     with pytest.raises(ValueError, match="broken chain"):
         replay(b"\n".join(lines) + b"\n", root)
+
+
+@pytest.mark.parametrize("field", ["cohort", "latch", "time"])
+def test_delayed_publication_with_matching_boot_digest(field):
+    rows = BUILDERS["HS13"]()
+    judge = fixture_judge("HS13")["trial"]
+    mode, calls, _ = rows[2]
+    if field == "cohort":
+        calls[2][1][2] = 6
+    elif field == "latch":
+        calls[1][3][-1] = False
+    else:
+        calls[1][1][1] = 23
+    judge[2][-1] = sha([judge[2][0], mode, calls])
+    with pytest.raises(ValueError):
+        score(*TASKS["HS13"], rows, judge=judge)
+
+
+def test_skipped_successor_at_deadline():
+    rows = BUILDERS["HS14"]()
+    judge = fixture_judge("HS14")["trial"]
+    rows[1][2][2] = TASKS["HS14"][0]["acceptance"]["resume_ticks"]
+    score(*TASKS["HS14"], rows, judge=judge)
+    rows[1][1].append(["lookup", "b", None])
+    with pytest.raises(ValueError):
+        score(*TASKS["HS14"], rows, judge=judge)
+
+
+@pytest.mark.parametrize(
+    "field,value", [(0, "other"), (1, 9), (2, 17), (3, 3), (4, "other"), (5, "other")]
+)
+def test_fallback_rechecks_entire_worker_identity(field, value):
+    rows = BUILDERS["HS15"]()
+    judge = fixture_judge("HS15")["trial"]
+    case = judge[1][2]
+    case[1] = case[1].copy()
+    case[1][field] = value
+    with pytest.raises(ValueError):
+        score(*TASKS["HS15"], rows, judge=judge)
+
+
+def test_single_stream_release_and_balanced_duplicate():
+    rows = BUILDERS["HS16"]()
+    judge = fixture_judge("HS16")["trial"]
+    block = rows[0]
+    block[:] = [event for event in block if event[0] != "wait"]
+    for event in block[:-1]:
+        event[-1] = "source"
+    score(*TASKS["HS16"], rows, judge=judge)
+    block[3] = block[1].copy()
+    with pytest.raises(ValueError):
+        score(*TASKS["HS16"], rows, judge=judge)
+
+
+@pytest.mark.parametrize("transport", ["collective", "external"])
+def test_measurement_transport_is_independent_of_local_counts(transport):
+    rows = BUILDERS["HS17"]()
+    judge = fixture_judge("HS17")["trial"]
+    for row in rows:
+        name, current, peers = row
+        if current != transport:
+            row[1] = transport
+            for _, calls, *_ in peers:
+                if transport == "external":
+                    calls.pop(1)
+                else:
+                    calls.insert(1, [name, "measurement", 0])
+    score(*TASKS["HS17"], rows, judge=judge)
+    rows[-1][2][1][1].pop()
+    with pytest.raises(ValueError):
+        score(*TASKS["HS17"], rows, judge=judge)
+
+
+def test_rank_tail_exact_boundary_and_correct_rejection():
+    rows = BUILDERS["RS06"]()
+    tail = rows[0][1][1][-1]
+    tail[-52:] = [1050] * 52
+    score(*TASKS["RS06"], rows)
+    tail[-52:] = [1051] * 52
+    with pytest.raises(ValueError, match="calibrated decision"):
+        score(*TASKS["RS06"], rows)
+    rows[0][-1] = "reject"
+    score(*TASKS["RS06"], rows)
+
+
+@pytest.mark.parametrize("fault", ["rounded_floor", "confirmation_only"])
+def test_restart_rejection_uses_new_calibration(fault):
+    rows = fixture(TASKS["RS06"][0], fault)["trial"]["observations"]
+    rows[2][-1] = "reject"
+    score(*TASKS["RS06"], rows)
+
+
+def test_replacement_of_one_locked_reference():
+    rows = BUILDERS["RS07"]()
+    judge = tail_lock(rows)
+    rows[1][1][0][2][-1][0] += 1
+    with pytest.raises(ValueError, match="reference lock"):
+        score(*TASKS["RS07"], rows, judge=judge)
+
+
+def test_amended_refusal_cannot_become_an_entry():
+    rows = BUILDERS["RS08"]()
+    judge = fixture_judge("RS08")["seed"]
+    rows[2][-2][-1] = ["enter", "exit"]
+    with pytest.raises(ValueError, match="amended outcome"):
+        score(*TASKS["RS08"], rows, judge=judge)
+
+
+def test_contradictory_installed_parent_even_with_consistent_labels():
+    rows = BUILDERS["RS09"]()
+    judge = fixture_judge("RS09")["trial"]
+    judge[12][3] = rows[12][3] = "local"
+    with pytest.raises(ValueError, match="installed revision"):
+        score(*TASKS["RS09"], rows, judge=judge)

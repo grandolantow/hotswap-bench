@@ -11,7 +11,29 @@
   "samples": 20,
   "arms": [
     "hot",
-    "cold"
+    "cold",
+    "parent"
   ],
-  "percentile": 95
+  "percentile": 95,
+  "parent": "reference",
+  "history": [
+    [
+      "both",
+      1000,
+      1000,
+      1050
+    ],
+    [
+      "warm_stop",
+      1000,
+      1200,
+      1051
+    ],
+    [
+      "parent_stop",
+      1200,
+      1000,
+      1051
+    ]
+  ]
 }

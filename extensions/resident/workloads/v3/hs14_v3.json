@@ -1,0 +1,12 @@
+{
+  "schema": "hsb.workload/3",
+  "outcomes": [
+    "completed",
+    "skipped",
+    "cancelled",
+    "failed"
+  ],
+  "fatal": [
+    "failed"
+  ]
+}

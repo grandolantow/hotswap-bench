@@ -2,7 +2,8 @@
   "schema": "hsb.workload/3",
   "parents": [
     "P",
-    "Q"
+    "Q",
+    "P"
   ],
   "order": [
     "AB",
@@ -21,5 +22,14 @@
     "screen": 720000000000,
     "confirm": 720000000000,
     "full": 720000000000
-  }
+  },
+  "boots": [
+    "first",
+    "second",
+    "restart"
+  ],
+  "peer_ranks": [
+    1,
+    2
+  ]
 }

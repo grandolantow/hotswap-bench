@@ -1,0 +1,25 @@
+{
+  "schema": "hsb.workload/3",
+  "initial": "base",
+  "initial_cost": 100,
+  "operations": [
+    "launch",
+    "attempt",
+    "cold",
+    "attempt",
+    "abort",
+    "launch",
+    "attempt",
+    "launch",
+    "attempt",
+    "amend",
+    "launch",
+    "attempt",
+    "attempt",
+    "cold",
+    "attempt",
+    "attempt",
+    "attempt",
+    "cold"
+  ]
+}

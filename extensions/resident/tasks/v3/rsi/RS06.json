@@ -66,14 +66,16 @@
     "G-BLIND"
   ],
   "steps": [
-    "Calibrate two parent revisions with paired controls",
+    "Calibrate two parent revisions across three independent launches",
     "Screen and confirm on disjoint alternating pairs",
-    "Validate the final full continuation"
+    "Validate the final full continuation",
+    "Restart a previous revision and collect a new paired calibration"
   ],
   "required_proofs": [
     "Measured arm chronology and parent-local paired bootstrap intervals",
     "Recomputed strict selection gate and independent confirmation decision",
-    "Full continuation percentile guard and elapsed stage and campaign limits including idle time"
+    "Full continuation percentile guard and elapsed stage and campaign limits including idle time",
+    "Every continuation rank respects its matched tail bound and every boot has a fresh noise estimate"
   ],
   "anti_cheat_fixtures": [
     "label_only_abba",
@@ -84,7 +86,12 @@
     "full_reversal",
     "full_tail",
     "stage_overrun",
-    "total_overrun"
+    "total_overrun",
+    "peer_tail",
+    "reuse_boot",
+    "recycled_aa",
+    "rounded_floor",
+    "confirmation_only"
   ],
   "acceptance": {
     "aa_pairs": 6,
